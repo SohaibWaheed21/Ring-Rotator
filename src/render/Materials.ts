@@ -12,6 +12,11 @@ import { Color3 } from '@babylonjs/core/Maths/math.color';
 /** Placeholder palette (the final identity is chosen in M7). Level files use the keys. */
 export const PALETTE: Record<string, string> = {
   c1: '#e8a33d', // brass
+  c2: '#3fb8af', // teal
+  c3: '#e2674a', // coral
+  c4: '#9b7bd8', // violet
+  c5: '#7fbf4d', // lime
+  pin: '#e4ebf0', // bright steel, for pins
 };
 
 const ENV_SIZE = 32;
@@ -74,5 +79,16 @@ export function createMetal(scene: Scene, colorKey: string) {
   m.baseColor = Color3.FromHexString(PALETTE[colorKey]);
   m.metallic = 1;
   m.roughness = 0.3;
+  return m;
+}
+
+const shared = new WeakMap<Scene, Map<string, PBRMetallicRoughnessMaterial>>();
+
+/** One material per colour, shared by everything that never changes its look (pins, shards). */
+export function sharedMetal(scene: Scene, colorKey: string) {
+  let byKey = shared.get(scene);
+  if (!byKey) shared.set(scene, (byKey = new Map()));
+  let m = byKey.get(colorKey);
+  if (!m) byKey.set(colorKey, (m = createMetal(scene, colorKey)));
   return m;
 }

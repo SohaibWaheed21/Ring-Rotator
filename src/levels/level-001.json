@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "o-001",
+  "title": "First Links",
+  "rings": [
+    {
+      "id": "a",
+      "cx": -120,
+      "cy": 0,
+      "r": 90,
+      "tube": 12,
+      "gapHalf": 0.87,
+      "gapAngle": -2.4,
+      "color": "c1"
+    },
+    {
+      "id": "b",
+      "cx": 0,
+      "cy": 0,
+      "r": 90,
+      "tube": 12,
+      "gapHalf": 0.87,
+      "gapAngle": 2,
+      "color": "c2"
+    },
+    {
+      "id": "c",
+      "cx": 120,
+      "cy": 0,
+      "r": 90,
+      "tube": 12,
+      "gapHalf": 0.87,
+      "gapAngle": 0.9,
+      "color": "c3"
+    }
+  ],
+  "pins": [
+    {
+      "id": "p1",
+      "owner": "b",
+      "held": "a",
+      "attach": 0.3605,
+      "len": 26.2411,
+      "halfWidth": 0.12
+    },
+    {
+      "id": "p2",
+      "owner": "c",
+      "held": "b",
+      "attach": -3.2605,
+      "len": 26.2411,
+      "halfWidth": 0.12
+    }
+  ],
+  "meta": {
+    "difficulty": 1,
+    "solution": [
+      {
+        "ring": "a",
+        "gapAngle": 1.1416
+      },
+      {
+        "ring": "b",
+        "gapAngle": -1.1416
+      }
+    ]
+  }
+}

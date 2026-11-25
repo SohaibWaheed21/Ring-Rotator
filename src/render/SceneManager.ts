@@ -17,10 +17,12 @@ export class SceneManager {
   readonly engine: Engine;
   readonly scene: Scene;
   private readonly camera: FreeCamera;
-  private half = 1;       // half-size of the square area that must always be visible
+  private cx = 0;         // centre of the area that must always be visible
+  private cy = 0;
+  private half = 1;       // its half-size (a square, so it fits portrait and landscape)
   private worldPerPx = 1; // world units per CSS pixel, updated on resize
 
-  constructor(private readonly canvas: HTMLCanvasElement) {
+  constructor(readonly canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas, true, { stencil: false });
     this.engine.setHardwareScalingLevel(1 / Math.min(devicePixelRatio, DPR_CAP));
 
@@ -41,9 +43,11 @@ export class SceneManager {
     addEventListener('resize', () => this.resize());
   }
 
-  /** Keep a square of half-size `half` (world units) around the origin visible at any aspect ratio. */
-  fit(half: number) {
-    this.half = half;
+  /** Keep a square of half-size `half` (world units) around (cx, cy) visible at any aspect ratio. */
+  fit(cx: number, cy: number, half: number) {
+    [this.cx, this.cy, this.half] = [cx, cy, half];
+    this.camera.position.x = cx; // the camera keeps looking straight down +z
+    this.camera.position.y = cy;
     this.resize();
   }
 
@@ -51,8 +55,8 @@ export class SceneManager {
   toWorld(clientX: number, clientY: number): [number, number] {
     const r = this.canvas.getBoundingClientRect();
     return [
-      (clientX - r.left - r.width / 2) * this.worldPerPx,
-      -(clientY - r.top - r.height / 2) * this.worldPerPx, // screen y points down, world y up
+      this.cx + (clientX - r.left - r.width / 2) * this.worldPerPx,
+      this.cy - (clientY - r.top - r.height / 2) * this.worldPerPx, // screen y points down, world y up
     ];
   }
 
