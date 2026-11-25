@@ -25,19 +25,19 @@ describe.skipIf(!fixtures.length)('reference fixtures', () => {
     expect(lintLevel(level).errors).toEqual([]);
   });
 
-  /** The contact angle of the pin on `ring` nearest the guide's stated direction. */
-  const aim = (level: Fixture, s: WalkStep) =>
-    level.pins.filter((p) => p.held === s.ring).map((p) => contactOf(level, p.id))
+  /** The contact angle of the still-active pin on `ring` nearest the guide's stated direction. */
+  const aim = (level: Fixture, s: WalkStep, e = new Engine(level)) =>
+    level.pins.filter((p) => p.held === s.ring && e.isActive(p)).map((p) => contactOf(level, p.id))
       .sort((a, b) => angDist(a, s.faces) - angDist(b, s.faces))[0];
 
-  test.each(fixtures)('%s: every stated direction points at a pin on that ring', (_, level) => {
-    for (const s of level.walkthrough) expect(angDist(aim(level, s), s.faces)).toBeLessThan(AIM_TOLERANCE);
-  });
-
-  test.each(fixtures)('%s: walkthrough gives the expected departures at every step', (_, level) => {
+  test.each(fixtures)('%s: walkthrough gives the expected departures, and every stated direction points at a pin', (_, level) => {
     const e = new Engine(level);
     const label = (s: WalkStep) => `Ring ${s.ring} ${s.dir > 0 ? 'ccw' : 'cw'} to ${s.facesText}`;
-    const got = level.walkthrough.map((s) => [label(s), turn(e, s.ring, aim(level, s), s.dir)]);
+    const got = level.walkthrough.map((s) => {
+      const target = aim(level, s, e);
+      expect(angDist(target, s.faces), label(s)).toBeLessThan(AIM_TOLERANCE);
+      return [label(s), turn(e, s.ring, target, s.dir)];
+    });
     expect(got).toEqual(level.walkthrough.map((s) => [label(s), s.expect]));
     expect(e.isComplete()).toBe(true);
   });

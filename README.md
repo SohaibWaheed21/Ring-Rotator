@@ -14,6 +14,14 @@ npm run preview    # serve dist/ locally
 
 ## Dev tools
 
+```powershell
+npm run lint:levels               # lint + solve every shipped level (exit 1 on errors)
+npm run solve -- src/levels/level-012.json   # shortest solution of one level
+npm run gen:levels                # rebuild the 30 shipped levels (seeded, takes ~3 min)
+```
+
+- Open any level directly: `http://localhost:5173/?level=12`.
+
 - **Level editor:** run `npm run dev`, open `/editor.html`. Load a level or fixture, overlay a
   diagram, move rings and pins, lint, solve, play-test, export JSON. Never part of the build.
 - **Reference tracer:** `python tools/trace_reference.py 1 2 3 4 5` turns `reference/LevelN/`

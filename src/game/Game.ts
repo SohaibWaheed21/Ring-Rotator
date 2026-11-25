@@ -9,11 +9,13 @@ import { Effects } from '../render/Effects';
 import { RotationController } from '../input/RotationController';
 import type { Hud } from '../ui/Hud';
 import type { PlatformAdapter } from '../platform/PlatformAdapter';
+import type { SaveManager } from '../storage/SaveManager';
 import { Score } from './Score';
 
 const VIEW_MARGIN = 1.2; // room around the board for the HUD and departing rings
 
 export class Game {
+  private index = 0;
   private level!: LevelDef;
   private engine!: Engine;
   private board?: BoardView;
@@ -21,24 +23,37 @@ export class Game {
   private readonly fx: Effects;
   private readonly score = new Score();
 
-  constructor(private readonly view: SceneManager, private readonly hud: Hud, private readonly platform: PlatformAdapter) {
+  constructor(
+    private readonly view: SceneManager,
+    private readonly hud: Hud,
+    private readonly platform: PlatformAdapter,
+    private readonly levels: readonly LevelDef[],
+    private readonly save: SaveManager,
+  ) {
     this.fx = new Effects(view.scene);
     new RotationController(view.canvas, view, () => [...this.engine.state.present].map((id) => this.engine.rings.get(id)!), {
       grab: (id) => this.board?.highlight(id, true),
       rotate: (id, delta) => this.rotate(id, delta),
       release: (id) => this.board?.highlight(id, false),
     });
-    hud.onRestart = () => this.start(this.level);
+    hud.onRestart = () => this.start(this.index);
+    hud.onNext = () => this.start(Math.min(this.index + 1, levels.length - 1));
   }
 
-  start(level: LevelDef) {
+  /** Where a returning player continues: the first level not yet completed. */
+  resumeIndex() {
+    return this.save.resumeIndex(this.levels.map((l) => l.id));
+  }
+
+  start(index: number) {
     this.run++;
     this.board?.dispose();
-    this.level = level;
+    this.index = index;
+    const level = (this.level = this.levels[index]);
     this.engine = new Engine(level);
     this.board = new BoardView(this.view.scene, this.engine, this.fx);
     this.score.reset();
-    this.hud.setLevel(level.title ?? level.id);
+    this.hud.setLevel(`${index + 1} · ${level.title ?? level.id}`);
     this.hud.setScore(0, true);
     this.hud.hideComplete();
     this.fitView(level);
@@ -59,7 +74,9 @@ export class Game {
     await Promise.all(departed.map((d) => this.board!.depart(d)));
     if (run === this.run && this.engine.isComplete()) {
       this.platform.gameplayStop();
-      this.hud.showComplete(this.score.total);
+      const best = this.save.best(this.level.id);
+      this.save.complete(this.level.id, this.score.total);
+      this.hud.showComplete(this.score.total, best, this.index < this.levels.length - 1);
     }
   }
 

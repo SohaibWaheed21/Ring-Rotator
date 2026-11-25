@@ -5,9 +5,9 @@
 // one of its held pins, or a pair of pins at once. A move = turn one ring straight to one of
 // those candidate angles (if the rules let it turn), then let departures happen.
 // Breadth-first search over the resulting states gives the shortest solution.
-import { Engine, contactAngle } from './Engine';
-import { angDelta, angDist, wrap } from './angles';
-import type { LevelDef, State } from './types';
+import { Engine, contactAngle } from './Engine.ts';
+import { angDelta, angDist, wrap } from './angles.ts';
+import type { LevelDef, State } from './types.ts';
 
 export interface Move { ring: string; gapAngle: number; }
 export interface SolveResult {

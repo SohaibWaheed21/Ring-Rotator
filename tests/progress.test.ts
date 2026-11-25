@@ -1,0 +1,49 @@
+// Level system tests (M5): the registry, the loader's error messages, and saved progress,
+// including storage that is missing or throws (the game must still run).
+import { expect, test } from 'vitest';
+import { LEVELS } from '../src/levels/registry';
+import { parseLevel } from '../src/levels/LevelLoader';
+import { SaveManager } from '../src/storage/SaveManager';
+
+test('registry: 30 levels in file order with unique ids', () => {
+  expect(LEVELS.length).toBe(30);
+  expect(new Set(LEVELS.map((l) => l.id)).size).toBe(30);
+  expect(LEVELS.map((l) => l.id)).toEqual(LEVELS.map((_, i) => `o-${String(i + 1).padStart(3, '0')}`));
+});
+
+test('loader explains what is wrong', () => {
+  expect(() => parseLevel(null, 'x.json')).toThrow('x.json: not an object');
+  expect(() => parseLevel({ schema: 2 })).toThrow('unsupported schema 2');
+  expect(() => parseLevel({ ...LEVELS[0], rings: [{ id: 'a' }] })).toThrow('ring 0 is malformed');
+  expect(parseLevel(structuredClone(LEVELS[0]))).toEqual(LEVELS[0]);
+});
+
+/** In-memory stand-in for localStorage. */
+const memory = () => {
+  const m = new Map<string, string>();
+  return { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v) };
+};
+const ids = ['o-001', 'o-002', 'o-003'];
+
+test('progress: resume, unlock, best score, and it survives a reload', () => {
+  const store = memory();
+  const s = new SaveManager(store);
+  expect(s.resumeIndex(ids)).toBe(0);
+  expect(s.isUnlocked(ids, 1)).toBe(false);
+  s.complete('o-001', 300);
+  s.complete('o-001', 200); // a worse replay keeps the best
+  expect(s.best('o-001')).toBe(300);
+  expect(s.isUnlocked(ids, 1)).toBe(true);
+  expect(new SaveManager(store).resumeIndex(ids)).toBe(1); // reloaded from storage
+  for (const id of ids) s.complete(id, 1);
+  expect(s.resumeIndex(ids)).toBe(2); // all done: stay on the last level
+});
+
+test('progress: no storage, throwing storage, or corrupt data never break the game', () => {
+  const throwing = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('full'); } };
+  for (const storage of [null, throwing, { getItem: () => '{not json', setItem: () => {} }]) {
+    const s = new SaveManager(storage);
+    expect(() => s.complete('o-001', 100)).not.toThrow();
+    expect(s.resumeIndex(ids)).toBe(1); // progress still counts for this session
+  }
+});

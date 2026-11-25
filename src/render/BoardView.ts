@@ -5,6 +5,7 @@
 import type { Scene } from '@babylonjs/core/scene';
 import type { Observer } from '@babylonjs/core/Misc/observable';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
+import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { PBRMetallicRoughnessMaterial } from '@babylonjs/core/Materials/PBR/pbrMetallicRoughnessMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { Engine } from '../engine/Engine';
@@ -26,7 +27,7 @@ const wobble = (t: number) => (t < SHAKE_TIME ? SHAKE_ANGLE * Math.sin(t * 45) *
 export class BoardView {
   private readonly rings = new Map<string, RingView>();     // on the board, mirrored every frame
   private readonly departing = new Map<string, RingView>(); // owned by the departure animation
-  private readonly pins = new Map<string, Mesh>();
+  private readonly pins = new Map<string, TransformNode>();
   private readonly observer: Observer<Scene>;
 
   constructor(private readonly scene: Scene, private readonly engine: Engine, private readonly fx: Effects) {
@@ -39,10 +40,10 @@ export class BoardView {
     }
     const steel = sharedMetal(scene, 'pin');
     for (const p of engine.pins) {
-      const mesh = createPinMesh(p, engine.rings.get(p.owner)!, engine.rings.get(p.held)!, scene);
-      mesh.material = steel;
-      mesh.parent = this.rings.get(p.owner)!.mesh; // pins ride along with their owner
-      this.pins.set(p.id, mesh);
+      const owner = engine.rings.get(p.owner)!;
+      const node = createPinMesh(p, owner, engine.rings.get(p.held)!, scene, sharedMetal(scene, owner.color), steel);
+      node.parent = this.rings.get(p.owner)!.mesh; // pins ride along with their owner
+      this.pins.set(p.id, node);
     }
     this.observer = scene.onBeforeRenderObservable.add(() => this.update());
   }

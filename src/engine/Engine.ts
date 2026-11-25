@@ -3,9 +3,9 @@
 // levelComplete) drive the renderer, audio and UI. The renderer may read `state`
 // and the query methods but must never change state. Same level + same moves =
 // same result, always.
-import { angDist, wrap } from './angles';
-import { DETACH_ANGLE, ROTATION_POLICY, type RotationPolicy } from './config';
-import type { EngineEvent, LevelDef, MoveResult, PinDef, RingDef, State } from './types';
+import { angDist, wrap } from './angles.ts';
+import { DETACH_ANGLE, ROTATION_POLICY, type RotationPolicy } from './config.ts';
+import type { EngineEvent, LevelDef, MoveResult, PinDef, RingDef, State } from './types.ts';
 
 /** World position of a pin's far end, with the owner at its initial angle. */
 export function pinEnd(pin: PinDef, owner: RingDef): [number, number] {

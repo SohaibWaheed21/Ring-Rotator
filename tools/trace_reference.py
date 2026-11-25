@@ -14,7 +14,7 @@ How it works:
   4. Walkthrough steps are parsed into {ring, dir, faces, expect}.
 Engine space: x right, y up, origin at the image centre, 1 unit = 1 pixel.
 
-Usage (PowerShell):  python tools/trace_reference.py 1 2 3 4 5
+Usage (PowerShell):  python tools/trace_reference.py [N ...]   (default: every level with hints.json)
 Needs Python 3 with Pillow, numpy and scipy (dev machine only; nothing here ships).
 """
 import json
@@ -118,10 +118,19 @@ def trace(n):
         yy, xx = np.nonzero(near)
         do = np.hypot(xx - ox, yy - oy)
         dh = np.hypot(xx - hx, yy - hy)
-        sel = (do > o["r"] + o["tube"] + 2) & (do < o["r"] + o["tube"] + 80) & (dh < hr["r"] + hr["tube"] + 60)
+        on_tube = np.zeros(len(xx), bool)  # pixels on any ring's tube (same-coloured neighbours!)
+        for q in rings.values():
+            on_tube |= np.abs(np.hypot(xx - (q["cx"] + w / 2), yy - (h / 2 - q["cy"])) - q["r"]) <= q["tube"] + 2
+        sel = (do > o["r"] + o["tube"] + 2) & (do < o["r"] + o["tube"] + 80) & (dh < hr["r"] + hr["tube"] + 60) & ~on_tube
         if sel.sum() < 20:
             raise SystemExit(f"Level{n}: no stub found for pin {owner}->{held}")
-        a = math.atan2(-(yy[sel] - oy).mean(), (xx[sel] - ox).mean())
+        # Several same-coloured stubs can qualify; keep the blob that touches this owner's tube.
+        mask = np.zeros((h, w), bool)
+        mask[yy[sel], xx[sel]] = True
+        blobs, nb = ndimage.label(mask)
+        gap_to_owner = [(do[sel][blobs[yy[sel], xx[sel]] == k] - o["r"] - o["tube"]).min() for k in range(1, nb + 1)]
+        keep = blobs[yy[sel], xx[sel]] == 1 + int(np.argmin(gap_to_owner))
+        a = math.atan2(-(yy[sel][keep] - oy).mean(), (xx[sel][keep] - ox).mean())
         # Where the ray from the owner's centre at angle a meets the held centre-line (near root).
         ux, uy = math.cos(a), math.sin(a)
         qx, qy = hr["cx"] - o["cx"], hr["cy"] - o["cy"]
@@ -150,5 +159,7 @@ def trace(n):
 
 
 if __name__ == "__main__":
-    for arg in sys.argv[1:] or ["1", "2", "3", "4", "5"]:
-        trace(int(arg))
+    # Default: every reference level that has a hints.json (levels with slide bars have none).
+    found = sorted(int(p.parent.name[5:]) for p in (ROOT / "reference").glob("Level*/hints.json"))
+    for n in map(int, sys.argv[1:]) if len(sys.argv) > 1 else found:
+        trace(n)

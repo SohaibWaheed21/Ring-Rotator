@@ -1,0 +1,112 @@
+{
+  "schema": 1,
+  "id": "o-009",
+  "title": "Tangle",
+  "rings": [
+    {
+      "id": "a",
+      "cx": 0,
+      "cy": 0,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 0,
+      "color": "c1"
+    },
+    {
+      "id": "b",
+      "cx": -102.5,
+      "cy": 177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 1.0472,
+      "color": "c2"
+    },
+    {
+      "id": "c",
+      "cx": -205,
+      "cy": 0,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 4.1888,
+      "color": "c3"
+    },
+    {
+      "id": "d",
+      "cx": -102.5,
+      "cy": -177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 5.236,
+      "color": "c4"
+    },
+    {
+      "id": "e",
+      "cx": -410,
+      "cy": 0,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 3.1416,
+      "color": "c5"
+    }
+  ],
+  "pins": [
+    {
+      "id": "pca",
+      "owner": "c",
+      "held": "a",
+      "halfWidth": 0.12,
+      "attach": 2.0944,
+      "len": 45
+    },
+    {
+      "id": "pbc",
+      "owner": "b",
+      "held": "c",
+      "halfWidth": 0.12,
+      "attach": 3.1416,
+      "len": 45
+    },
+    {
+      "id": "pec",
+      "owner": "e",
+      "held": "c",
+      "halfWidth": 0.12,
+      "attach": 3.1416,
+      "len": 45
+    },
+    {
+      "id": "pdc",
+      "owner": "d",
+      "held": "c",
+      "halfWidth": 0.12,
+      "attach": 3.1416,
+      "len": 45
+    }
+  ],
+  "meta": {
+    "difficulty": 7.8,
+    "solution": [
+      {
+        "ring": "a",
+        "gapAngle": 3.1416
+      },
+      {
+        "ring": "c",
+        "gapAngle": 1.0472
+      },
+      {
+        "ring": "c",
+        "gapAngle": 3.1416
+      },
+      {
+        "ring": "c",
+        "gapAngle": 5.236
+      }
+    ]
+  }
+}

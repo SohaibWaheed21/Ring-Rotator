@@ -1,13 +1,14 @@
 // Level lint (gameplan 6.6): structural and geometric checks for a LevelDef.
 // Used by tests now, and by the level tools and editor later. Errors make a level
 // unplayable; warnings point at geometry worth a second look.
-import { Engine, pinEnd } from './Engine';
-import { solve } from './solver';
-import type { LevelDef } from './types';
+import { Engine, pinEnd } from './Engine.ts';
+import { solve } from './solver.ts';
+import type { LevelDef } from './types.ts';
 
 export interface LintResult { errors: string[]; warnings: string[]; }
 
-export function lintLevel(level: LevelDef): LintResult {
+/** `skipSolver`: leave out the (slowest) solvability check, for callers that run the solver themselves. */
+export function lintLevel(level: LevelDef, { skipSolver = false } = {}): LintResult {
   const errors: string[] = [];
   const warnings: string[] = [];
   const rings = new Map(level.rings.map((r) => [r.id, r]));
@@ -40,7 +41,7 @@ export function lintLevel(level: LevelDef): LintResult {
     for (const r of level.rings) if (engine.isFree(r.id)) errors.push(`ring ${r.id} would depart before any move`);
   }
 
-  if (!errors.length && !solve(level).solution) errors.push('the solver found no solution');
+  if (!skipSolver && !errors.length && !solve(level).solution) errors.push('the solver found no solution');
 
   // Rings sit side by side and are joined only by pins (as in the reference boards); tubes that
   // overlap would pass through each other when a ring turns or slides out.

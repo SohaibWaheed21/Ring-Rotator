@@ -1,0 +1,108 @@
+{
+  "schema": 1,
+  "id": "o-007",
+  "title": "Hold Tight",
+  "rings": [
+    {
+      "id": "a",
+      "cx": 0,
+      "cy": 0,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 3.6652,
+      "color": "c1"
+    },
+    {
+      "id": "b",
+      "cx": 205,
+      "cy": 0,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 0.5236,
+      "color": "c2"
+    },
+    {
+      "id": "c",
+      "cx": 102.5,
+      "cy": -177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 4.1888,
+      "color": "c3"
+    },
+    {
+      "id": "d",
+      "cx": 102.5,
+      "cy": 177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 0.5236,
+      "color": "c4"
+    },
+    {
+      "id": "e",
+      "cx": -102.5,
+      "cy": 177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 3.1416,
+      "color": "c5"
+    }
+  ],
+  "pins": [
+    {
+      "id": "pab",
+      "owner": "a",
+      "held": "b",
+      "halfWidth": 0.12,
+      "attach": 2.618,
+      "len": 45
+    },
+    {
+      "id": "pad",
+      "owner": "a",
+      "held": "d",
+      "halfWidth": 0.12,
+      "attach": 3.6652,
+      "len": 45
+    },
+    {
+      "id": "pcb",
+      "owner": "c",
+      "held": "b",
+      "halfWidth": 0.12,
+      "attach": 3.1416,
+      "len": 45
+    },
+    {
+      "id": "pde",
+      "owner": "d",
+      "held": "e",
+      "halfWidth": 0.12,
+      "attach": 2.618,
+      "len": 45
+    }
+  ],
+  "meta": {
+    "difficulty": 6.3,
+    "solution": [
+      {
+        "ring": "b",
+        "gapAngle": 3.6652
+      },
+      {
+        "ring": "e",
+        "gapAngle": 6.2832
+      },
+      {
+        "ring": "d",
+        "gapAngle": 4.1888
+      }
+    ]
+  }
+}

@@ -1,67 +1,45 @@
 {
   "schema": 1,
   "id": "o-001",
-  "title": "First Links",
+  "title": "First Turn",
   "rings": [
     {
       "id": "a",
-      "cx": -150,
-      "cy": 150,
-      "r": 80,
-      "tube": 12,
-      "gapHalf": 0.87,
-      "gapAngle": 3.9269908169872414,
-      "color": "c1"
-    },
-    {
-      "id": "b",
       "cx": 0,
       "cy": 0,
       "r": 80,
       "tube": 12,
-      "gapHalf": 0.87,
-      "gapAngle": 1.5707963267948966,
-      "color": "c2"
+      "gapHalf": 0.91,
+      "gapAngle": 3.1416,
+      "color": "c1"
     },
     {
-      "id": "c",
-      "cx": 150,
-      "cy": -150,
+      "id": "b",
+      "cx": 205,
+      "cy": 0,
       "r": 80,
       "tube": 12,
-      "gapHalf": 0.87,
+      "gapHalf": 0.91,
       "gapAngle": 0,
-      "color": "c3"
+      "color": "c2"
     }
   ],
   "pins": [
     {
-      "id": "p1",
-      "owner": "b",
-      "held": "a",
-      "attach": 0.7854,
-      "len": 52.132,
-      "halfWidth": 0.12
-    },
-    {
-      "id": "p2",
-      "owner": "c",
+      "id": "pab",
+      "owner": "a",
       "held": "b",
-      "attach": 2.3562,
-      "len": 52.132,
-      "halfWidth": 0.12
+      "halfWidth": 0.12,
+      "attach": 3.1416,
+      "len": 45
     }
   ],
   "meta": {
-    "difficulty": 1,
+    "difficulty": 2,
     "solution": [
       {
-        "ring": "a",
-        "gapAngle": -0.7854
-      },
-      {
         "ring": "b",
-        "gapAngle": -0.7854
+        "gapAngle": 3.1416
       }
     ]
   }

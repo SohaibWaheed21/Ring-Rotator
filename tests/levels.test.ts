@@ -21,6 +21,13 @@ test.each(levels)('%s passes lint and its solution clears the board', (_, level)
   expect(e.isComplete()).toBe(true);
 });
 
+test('difficulty rises: the last ten levels are harder than the first ten, and none drops sharply', () => {
+  const d = levels.map(([, l]) => l.meta!.difficulty!);
+  const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  expect(avg(d.slice(-10))).toBeGreaterThan(avg(d.slice(0, 10)) * 2);
+  d.forEach((x, i) => i && expect(x, `level ${i + 1}`).toBeGreaterThan(d[i - 1] - 2.5));
+});
+
 test('score: cascades pay more', () => {
   const s = new Score();
   expect(s.addMove(1)).toBe(100);

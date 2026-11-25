@@ -1,0 +1,134 @@
+{
+  "schema": 1,
+  "id": "o-013",
+  "title": "Weave",
+  "rings": [
+    {
+      "id": "a",
+      "cx": 0,
+      "cy": 0,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 4.1888,
+      "color": "c1"
+    },
+    {
+      "id": "b",
+      "cx": 102.5,
+      "cy": 177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 0,
+      "color": "c2"
+    },
+    {
+      "id": "c",
+      "cx": 0,
+      "cy": 355.0704,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 3.1416,
+      "color": "c3"
+    },
+    {
+      "id": "d",
+      "cx": -102.5,
+      "cy": 177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 3.1416,
+      "color": "c4"
+    },
+    {
+      "id": "e",
+      "cx": 102.5,
+      "cy": 532.6056,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 0,
+      "color": "c5"
+    },
+    {
+      "id": "f",
+      "cx": 0,
+      "cy": 710.1408,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 2.0944,
+      "color": "c1"
+    }
+  ],
+  "pins": [
+    {
+      "id": "pab",
+      "owner": "a",
+      "held": "b",
+      "halfWidth": 0.12,
+      "attach": 3.1416,
+      "len": 45
+    },
+    {
+      "id": "pbd",
+      "owner": "b",
+      "held": "d",
+      "halfWidth": 0.12,
+      "attach": 3.1416,
+      "len": 45
+    },
+    {
+      "id": "pbc",
+      "owner": "b",
+      "held": "c",
+      "halfWidth": 0.12,
+      "attach": 2.0944,
+      "len": 45
+    },
+    {
+      "id": "pec",
+      "owner": "e",
+      "held": "c",
+      "halfWidth": 0.12,
+      "attach": 4.1888,
+      "len": 45
+    },
+    {
+      "id": "pef",
+      "owner": "e",
+      "held": "f",
+      "halfWidth": 0.12,
+      "attach": 2.0944,
+      "len": 45
+    }
+  ],
+  "meta": {
+    "difficulty": 8.6,
+    "solution": [
+      {
+        "ring": "c",
+        "gapAngle": 5.236
+      },
+      {
+        "ring": "d",
+        "gapAngle": 6.2832
+      },
+      {
+        "ring": "b",
+        "gapAngle": 4.1888
+      },
+      {
+        "ring": "c",
+        "gapAngle": 1.0472
+      },
+      {
+        "ring": "f",
+        "gapAngle": 5.236
+      }
+    ]
+  }
+}

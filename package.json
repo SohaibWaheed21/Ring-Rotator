@@ -8,8 +8,10 @@
     "build": "tsc && vite build && npm run check:no-reference",
     "preview": "vite preview",
     "test": "vitest run",
-    "lint:levels": "node tools/lint-levels.mjs",
-    "check:no-reference": "node scripts/check-no-reference.mjs"
+    "lint:levels": "node tools/lint-levels.ts",
+    "check:no-reference": "node scripts/check-no-reference.mjs",
+    "solve": "node tools/solve.ts",
+    "gen:levels": "node tools/levelgen.ts"
   },
   "dependencies": {
     "@babylonjs/core": "^9.37.2"

@@ -6,11 +6,13 @@ const COUNT_UP_MS = 600;
 
 export class Hud {
   onRestart = () => {};
+  onNext = () => {};
 
   private readonly levelEl: HTMLElement;
   private readonly scoreEl: HTMLElement;
   private readonly overlay: HTMLElement;
   private readonly finalEl: HTMLElement;
+  private readonly nextBtn: HTMLButtonElement;
   private shown = 0;  // score currently displayed (counts up towards the target)
   private anim = 0;   // requestAnimationFrame id of the running count-up
 
@@ -26,6 +28,7 @@ export class Hud {
           <h2>Level complete</h2>
           <p class="final"></p>
           <button class="replay">Replay</button>
+          <button class="next">Next</button>
         </div>
       </div>`;
     const $ = (sel: string) => root.querySelector<HTMLElement>(sel)!;
@@ -35,6 +38,8 @@ export class Hud {
     this.finalEl = $('.final');
     $('.restart').onclick = () => this.onRestart();
     $('.replay').onclick = () => this.onRestart();
+    this.nextBtn = $('.next') as HTMLButtonElement;
+    this.nextBtn.onclick = () => this.onNext();
   }
 
   setLevel(title: string) {
@@ -55,9 +60,13 @@ export class Hud {
     tick(t0);
   }
 
-  showComplete(score: number) {
-    this.finalEl.textContent = `Score ${score}`;
+  /** `hasNext` false on the last level (the Next button hides). */
+  showComplete(score: number, best: number, hasNext: boolean) {
+    this.finalEl.textContent = score >= best ? `Score ${score} (best!)` : `Score ${score} · Best ${best}`;
+    this.overlay.querySelector('h2')!.textContent = hasNext ? 'Level complete' : 'All levels complete!';
+    this.nextBtn.hidden = !hasNext;
     this.overlay.hidden = false;
+    (hasNext ? this.nextBtn : this.overlay.querySelector<HTMLButtonElement>('.replay')!).focus();
   }
 
   hideComplete() {

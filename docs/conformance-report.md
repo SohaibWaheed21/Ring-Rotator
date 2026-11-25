@@ -25,13 +25,21 @@ guide"; the real game on the developer's phone is the final arbiter (experiments
 | 3 | 4 | 3 | 0 | 3 | 3 moves |
 | 4 | 7 | 8 | 1 (ring 4) | 8 | 6 moves (see U3) |
 | 5 | 7 | 6 | 0 | 6 | 5 moves (see U3) |
+| 7 | 9 | 7 | 2 | 7 | (stop pin not modelled) |
+| 8 | 9 | 8 | 1 | 8 | (stop pins not modelled) |
+| 9 | 12 | 9 | 3 | 9 | (stop pins not modelled) |
+
+Levels 6 to 10 were added in M5 with the developer's written permission. Levels 7, 8 and 9 contain
+rings, pins and stop pins; they are traced as fixtures with the stop pins left out (stop pins only
+limit how far a ring turns, M6). Levels 6 and 10 use slide bars and clamps (M6) and are not traced.
+All 44 walkthrough steps across the eight fixtures give exactly the guide's departures.
 
 ## Results per mechanic
 
 | # | Mechanic | Status | Evidence |
 |---|---|---|---|
 | M1 | Topology: a pin is owned by one ring and straddles another | **matches** | Guide text and diagrams, all 5 levels (20 pins) |
-| M2 | R6 departure: a ring leaves when every active pin touching it is clear; cascades resolve in one move | **matches** | All 20 walkthrough steps give exactly the guide's departures, including cascades [1,2], [4,7], [6,5], [2,1] and five "no departure yet" steps in Level 4. Test: `walkthrough gives the expected departures at every step` |
+| M2 | R6 departure: a ring leaves when every active pin touching it is clear; cascades resolve in one move | **matches** | All 44 walkthrough steps (levels 1-5, 7-9) give exactly the guide's departures, including many cascades, several "no departure yet" steps, and boards of up to 12 rings with 3 closed rings. Test: `walkthrough gives the expected departures` |
 | M3 | R4 rotation lock (`ownedPinsClear`) | **matches** | F1: Level 1 ring 1 (one shackle) cannot be dragged; ring 2 (held) can. F2: Level 4 ring 7 is blocked because its shackle collides with the inner side of ring 3's tube. E1's "single shackle moves freely" referred to rings held by one shackle. Also consistent with every guide step |
 | M4 | Closed ring as an owner | **matches** | Level 4 ring 4 (closed) owns four pins and leaves in the cascade [4,7] once all four are clear |
 | M5 | Board geometry: rings never overlap; joined only by pin stubs | **deviated, fixed** | Every reference board keeps rings apart. Our M2 lint warned about touching rings and allowed crossing ones, and our M3 level used crossing rings. Fixed: lint now warns when tubes overlap (as gameplan 6.6 says), test boards and `level-001` were redrawn with separate rings |

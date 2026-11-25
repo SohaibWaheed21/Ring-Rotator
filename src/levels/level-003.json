@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "o-003",
+  "title": "Two Hands",
+  "rings": [
+    {
+      "id": "a",
+      "cx": -205,
+      "cy": 0,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 3.1416,
+      "color": "c1"
+    },
+    {
+      "id": "b",
+      "cx": 0,
+      "cy": 0,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 1.5708,
+      "color": "c2"
+    },
+    {
+      "id": "c",
+      "cx": 205,
+      "cy": 0,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 0,
+      "color": "c3"
+    }
+  ],
+  "pins": [
+    {
+      "id": "pba",
+      "owner": "b",
+      "held": "a",
+      "halfWidth": 0.12,
+      "attach": 1.5708,
+      "len": 45
+    },
+    {
+      "id": "pbc",
+      "owner": "b",
+      "held": "c",
+      "halfWidth": 0.12,
+      "attach": 4.7124,
+      "len": 45
+    }
+  ],
+  "meta": {
+    "difficulty": 3.5,
+    "solution": [
+      {
+        "ring": "a",
+        "gapAngle": 6.2832
+      },
+      {
+        "ring": "c",
+        "gapAngle": 3.1416
+      }
+    ]
+  }
+}

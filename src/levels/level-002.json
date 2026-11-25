@@ -1,0 +1,68 @@
+{
+  "schema": 1,
+  "id": "o-002",
+  "title": "First Links",
+  "rings": [
+    {
+      "id": "a",
+      "cx": 0,
+      "cy": 0,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 4.1888,
+      "color": "c1"
+    },
+    {
+      "id": "b",
+      "cx": 102.5,
+      "cy": 177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 2.0944,
+      "color": "c2"
+    },
+    {
+      "id": "c",
+      "cx": 307.5,
+      "cy": 177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 0,
+      "color": "c3"
+    }
+  ],
+  "pins": [
+    {
+      "id": "pba",
+      "owner": "b",
+      "held": "a",
+      "halfWidth": 0.12,
+      "attach": 2.0944,
+      "len": 45
+    },
+    {
+      "id": "pcb",
+      "owner": "c",
+      "held": "b",
+      "halfWidth": 0.12,
+      "attach": 3.1416,
+      "len": 45
+    }
+  ],
+  "meta": {
+    "difficulty": 3.8,
+    "solution": [
+      {
+        "ring": "a",
+        "gapAngle": 1.0472
+      },
+      {
+        "ring": "b",
+        "gapAngle": 6.2832
+      }
+    ]
+  }
+}

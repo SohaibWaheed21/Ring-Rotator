@@ -42,5 +42,7 @@ button:hover { background: #ffffff2e; }
 .panel { text-align: center; }
 .panel h2 { margin: 0 0 8px; font-size: 32px; }
 .panel p { margin: 0 0 20px; opacity: 0.8; }
+.panel button + button { margin-left: 8px; }
+button[hidden] { display: none; }
 
 @keyframes fade-in { from { opacity: 0; } }

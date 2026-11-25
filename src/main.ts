@@ -1,5 +1,6 @@
-// Entry point: builds the long-lived pieces (scene, HUD, platform), hands them to Game,
-// and starts the first level. Fixtures are never imported here (gameplan 7.5).
+// Entry point: builds the long-lived pieces (scene, HUD, platform, save), hands them to Game,
+// and starts where the player left off. `?level=N` jumps to level N (handy for testing).
+// Only original levels come in, through the registry; fixtures never do (gameplan 7.5).
 import './ui/ui.css';
 import { GAME_TITLE } from './config';
 import { SceneManager } from './render/SceneManager';
@@ -7,8 +8,8 @@ import { createEnvironment } from './render/Materials';
 import { Hud } from './ui/Hud';
 import { LocalAdapter } from './platform/LocalAdapter';
 import { Game } from './game/Game';
-import type { LevelDef } from './engine/types';
-import level1 from './levels/level-001.json';
+import { LEVELS } from './levels/registry';
+import { SaveManager } from './storage/SaveManager';
 
 document.title = GAME_TITLE;
 const view = new SceneManager(document.querySelector<HTMLCanvasElement>('#game')!);
@@ -16,8 +17,9 @@ createEnvironment(view.scene);
 
 const platform = new LocalAdapter();
 platform.initialize().then(() => {
-  const game = new Game(view, new Hud(document.querySelector<HTMLElement>('#ui')!), platform);
-  game.start(level1 as LevelDef);
+  const game = new Game(view, new Hud(document.querySelector<HTMLElement>('#ui')!), platform, LEVELS, new SaveManager());
+  const asked = Number(new URLSearchParams(location.search).get('level'));
+  game.start(asked >= 1 && asked <= LEVELS.length ? asked - 1 : game.resumeIndex());
   view.start();
 });
 
