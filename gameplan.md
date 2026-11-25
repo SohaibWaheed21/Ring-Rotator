@@ -240,7 +240,7 @@ A closed ring is never clear.
 **R3. A pin is *active* when** both its rings are still present AND the pin is not in `state.detached`.
 
 **R4. Who may rotate (`canRotate`).** [inferred from the Level 11 recording; (?) see experiment E1] A ring may rotate only if **every active pin it owns is clear**. Rationale: an owned pin hooks another ring; rotating the owner would drag the stub off that ring's tube, so the stub must already be in the held ring's gap. This is consistent with the developer's report that rings with two or more hooks are not free; their wording about rings with a single hook is ambiguous, which is why experiment E1 exists.
-**E1 result (2026-11-26):** in the real game a ring with **one** engaged shackle turns freely; a ring with two or more stays locked until one of the rings it holds is gone. That matches `'atMostOneOwnedPinEngaged'`, not the current default. The default is switched once follow-up F1 says what the single shackle does while its owner turns (see R5).
+**Confirmed (E1 + follow-ups F1/F2, 2026-11-26):** a ring that owns an engaged shackle cannot turn, even with just one (Level 1 ring 1 cannot be dragged; Level 4 ring 7 is blocked because its shackle collides with the inner side of ring 3's tube). Rings that are only *held* by shackles turn freely. So `'ownedPinsClear'` is correct and stays the default. The physical reason also explains R5: the stub can only swing out through the held ring's gap.
 Implement as a swappable policy:
 ```ts
 type RotationPolicy = 'ownedPinsClear' /* default */ | 'atMostOneOwnedPinEngaged';

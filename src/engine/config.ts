@@ -14,9 +14,9 @@ export const PIN_HALF_WIDTH = 0.12;
 export const DETACH_ANGLE = 0.15;
 
 /**
- * Who may rotate (R4). E1 says the real game lets a ring with ONE engaged shackle turn and
- * locks rings with two or more, i.e. 'atMostOneOwnedPinEngaged'. Not switched yet: what that
- * single shackle does while its owner turns (R5) is still open (follow-up F1).
+ * Who may rotate (R4). 'ownedPinsClear' is confirmed by follow-ups F1/F2: a ring whose shackle
+ * is still engaged cannot turn, because the stub collides with the held ring's tube; it can
+ * pass only through that ring's gap. The other policy stays for experiments.
  * - ownedPinsClear: every active pin the ring owns must be clear.
  * - atMostOneOwnedPinEngaged: a ring may drag at most one engaged pin along.
  */

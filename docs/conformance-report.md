@@ -32,7 +32,7 @@ guide"; the real game on the developer's phone is the final arbiter (experiments
 |---|---|---|---|
 | M1 | Topology: a pin is owned by one ring and straddles another | **matches** | Guide text and diagrams, all 5 levels (20 pins) |
 | M2 | R6 departure: a ring leaves when every active pin touching it is clear; cascades resolve in one move | **matches** | All 20 walkthrough steps give exactly the guide's departures, including cascades [1,2], [4,7], [6,5], [2,1] and five "no departure yet" steps in Level 4. Test: `walkthrough gives the expected departures at every step` |
-| M3 | R4 rotation lock | **deviates, fix pending F1** | E1: a ring with one engaged shackle turns; two or more lock it until a held ring is gone. That is policy `atMostOneOwnedPinEngaged`, not our default `ownedPinsClear`. The guide's move order never needed the difference, which is why the replays still pass. Switch waits on F1 (what the single shackle does while its owner turns) |
+| M3 | R4 rotation lock (`ownedPinsClear`) | **matches** | F1: Level 1 ring 1 (one shackle) cannot be dragged; ring 2 (held) can. F2: Level 4 ring 7 is blocked because its shackle collides with the inner side of ring 3's tube. E1's "single shackle moves freely" referred to rings held by one shackle. Also consistent with every guide step |
 | M4 | Closed ring as an owner | **matches** | Level 4 ring 4 (closed) owns four pins and leaves in the cascade [4,7] once all four are clear |
 | M5 | Board geometry: rings never overlap; joined only by pin stubs | **deviated, fixed** | Every reference board keeps rings apart. Our M2 lint warned about touching rings and allowed crossing ones, and our M3 level used crossing rings. Fixed: lint now warns when tubes overlap (as gameplan 6.6 says), test boards and `level-001` were redrawn with separate rings |
 | M6 | Pin look: stub from the owner, crossbar straddling the held tube, plate inside the held tube | **deviated, cosmetic** | Our pin is a stub plus a torus collar. Fine for now; revisit in M7 (original art either way) |
@@ -41,10 +41,10 @@ guide"; the real game on the developer's phone is the final arbiter (experiments
 | U1 | Free vs snapped rotation | **matches** | E2: follows the finger around the centre, both directions, stays where released. Same as our input |
 | U2 | Pins re-engage when a gap turns away again | unknown | E3. Our model: yes (clearness is recomputed every move) |
 | U3 | Exact clear tolerance | **matches** | P2: the solver's shortcut (one gap covering two pins) works in the real game. Keep `gapHalf` measured at the tube centre-line |
-| U4 | R5: what a single engaged shackle does while its owner turns | unknown, **blocks the R4 switch** | Follow-up F1/F2. Our current R5 would detach it after 0.15 rad, which under the new R4 would clear Level 1 just by nudging ring 1; that seems unlikely |
-| U5 | Departure motion and timing | partly known | E4: the freed ring shatters and disappears. Whether it moves first is follow-up E4 detail (ours: slides out through the gap 0.25 s, then shatters). Our animation is our own style either way |
+| U4 | R5 detach (an owner turning away swings its clear shackle off) | **consistent** | F2's collision explains it: an owner can only turn once its stub sits in the held ring's gap, and turning then swings the stub out through that gap. Not directly observed yet |
+| U5 | Departure motion and timing | known | E4: the freed ring shatters, and the pieces fall off the screen (sometimes it just disappears). Ours slides out through the gap for 0.25 s, then shatters into falling shards. Our own style; can drop the slide in M7 if it feels slow |
 | U6 | Score formula | unknown | E5: probably based on time and number of moves. Ours is our own design anyway (k-th ring of a move scores k x 100); revisit in M7 |
-| U7 | Tap feedback, power-ups, undo/restart | partly known | E7: Hint names the next ring to move; Firework destroys a random shackle or ring; Hammer not reported yet. E8: a pause button leads to restart or main menu; no undo. E6 open. We build original versions in M7 |
+| U7 | Tap feedback, power-ups, undo/restart | known | E7: Hint names the next ring to move; Firework destroys a random shackle or ring; Hammer breaks a shackle of your choice. E8: a pause button leads to restart or main menu; no undo. E6: developer leaves tap feedback to us. We build original versions in M7 |
 
 ## Guide wording vs traced pins
 
@@ -58,9 +58,9 @@ clear window.
 ## Changes to Section 6 from the experiments (2026-11-26)
 
 1. **Applied:** `GAP_HALF` default 0.91 rad (P2 passed); `ROTATION_MODE` free confirmed (E2);
-   E1 result recorded under R4.
-2. **Pending F1:** switch `ROTATION_POLICY` to `atMostOneOwnedPinEngaged` and rewrite R5 to
-   match what a single shackle does while its owner turns.
+   R4 `ownedPinsClear` confirmed (F1, F2) with the physical reason noted under R4.
+2. **Still open:** E3 (does a cleared pin re-engage when the gap turns away?). Our model says
+   yes; it only matters for unusual move orders.
 3. **6.7 golden replays.** G1 to G5 now run against the private fixtures (done; see
    `tests/reference.test.ts`). G1 and G3 also run on our own generic boards.
 
