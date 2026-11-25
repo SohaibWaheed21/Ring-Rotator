@@ -148,7 +148,7 @@ These sequences come from the reference guide's walkthroughs and agree with rule
   Extra checks (these follow from our rules; the developer should confirm both on the real game, because the guide does not cover them):
   - Ring 3 cannot rotate at the start (it owns two engaged pins).
   - Alternative order: turning ring 1 first so its gap covers ring 2's pin makes ring 2 depart alone ([2]), and ring 1 stays because its other pin is not clear. If the real game does not behave this way, rule R6 needs revisiting.
-- **G2, G4, G5:** to be added when the developer supplies `Level2`, `Level4`, `Level5`.
+- **G1 to G5 on the reference boards:** replayed in `tests/reference.test.ts` against the private fixtures traced from `reference/Level1` to `Level5` (M4). Every step gives the guide's departures; see `docs/conformance-report.md`.
 
 Note: the guide labels these walkthroughs as unconfirmed candidates. Treat a golden replay failing as a signal to investigate (the guide may be wrong, or our model may be), not as proof either way. The final arbiter is the real game on the developer's phone (Section 7.4).
 

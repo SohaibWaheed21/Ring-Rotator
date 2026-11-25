@@ -76,6 +76,19 @@ export class Engine {
     return this.state.present.size === 0;
   }
 
+  /** Independent copy of the current state (for search and undo). */
+  snapshot(): State {
+    const s = this.state;
+    return { gapAngle: { ...s.gapAngle }, present: new Set(s.present), detached: new Set(s.detached) };
+  }
+
+  /** Go back to a snapshot. */
+  restore(snap: State) {
+    Object.assign(this.state.gapAngle, snap.gapAngle);
+    this.state.present = new Set(snap.present);
+    this.state.detached = new Set(snap.detached);
+  }
+
   rotateBy(id: string, delta: number): MoveResult {
     const s = this.state;
     if (!s.present.has(id)) return { ok: false, reason: 'gone', events: [] };

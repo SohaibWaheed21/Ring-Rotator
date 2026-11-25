@@ -8,16 +8,8 @@ import { Constants } from '@babylonjs/core/Engines/constants';
 import { RawCubeTexture } from '@babylonjs/core/Materials/Textures/rawCubeTexture';
 import { PBRMetallicRoughnessMaterial } from '@babylonjs/core/Materials/PBR/pbrMetallicRoughnessMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { PALETTE } from './palette';
 
-/** Placeholder palette (the final identity is chosen in M7). Level files use the keys. */
-export const PALETTE: Record<string, string> = {
-  c1: '#e8a33d', // brass
-  c2: '#3fb8af', // teal
-  c3: '#e2674a', // coral
-  c4: '#9b7bd8', // violet
-  c5: '#7fbf4d', // lime
-  pin: '#e4ebf0', // bright steel, for pins
-};
 
 const ENV_SIZE = 32;
 type Vec = [number, number, number];

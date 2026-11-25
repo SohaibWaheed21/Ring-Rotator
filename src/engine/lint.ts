@@ -1,8 +1,8 @@
 // Level lint (gameplan 6.6): structural and geometric checks for a LevelDef.
 // Used by tests now, and by the level tools and editor later. Errors make a level
 // unplayable; warnings point at geometry worth a second look.
-// (The "solver finds a solution" rule joins when the solver is built.)
 import { Engine, pinEnd } from './Engine';
+import { solve } from './solver';
 import type { LevelDef } from './types';
 
 export interface LintResult { errors: string[]; warnings: string[]; }
@@ -40,16 +40,17 @@ export function lintLevel(level: LevelDef): LintResult {
     for (const r of level.rings) if (engine.isFree(r.id)) errors.push(`ring ${r.id} would depart before any move`);
   }
 
-  // Interlocked rings cross cleanly. Tangent or coincident circles make tubes rub along each other.
+  if (!errors.length && !solve(level).solution) errors.push('the solver found no solution');
+
+  // Rings sit side by side and are joined only by pins (as in the reference boards); tubes that
+  // overlap would pass through each other when a ring turns or slides out.
   for (let i = 0; i < level.rings.length; i++) {
     for (let j = i + 1; j < level.rings.length; j++) {
       const a = level.rings[i];
       const b = level.rings[j];
       const d = Math.hypot(a.cx - b.cx, a.cy - b.cy);
-      const touch = a.tube + b.tube;
-      if (Math.abs(d - (a.r + b.r)) < touch || Math.abs(d - Math.abs(a.r - b.r)) < touch) {
-        warnings.push(`rings ${a.id} and ${b.id} touch or overlap instead of crossing`);
-      }
+      const t = a.tube + b.tube;
+      if (d < a.r + b.r + t && d > Math.abs(a.r - b.r) - t) warnings.push(`rings ${a.id} and ${b.id} overlap`);
     }
   }
 

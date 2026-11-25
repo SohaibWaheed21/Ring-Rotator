@@ -1,0 +1,56 @@
+<!doctype html>
+<!-- Dev-only level editor (gameplan 10.5). Served by `npm run dev` at /editor.html; never part
+     of the production build (vite builds index.html only). Logic: tools/editor/editor.ts -->
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>RingLoop editor</title>
+    <link rel="icon" href="data:," />
+    <style>
+      body { margin: 0; display: flex; height: 100vh; font: 13px system-ui, sans-serif; background: #111a1e; color: #dfe8ea; }
+      #view { flex: 1; touch-action: none; display: block; min-width: 0; }
+      aside { width: 300px; overflow: auto; padding: 10px; background: #18252a; display: flex; flex-direction: column; gap: 8px; }
+      fieldset { border: 1px solid #ffffff22; border-radius: 6px; padding: 6px 8px; display: grid; grid-template-columns: auto 1fr; gap: 4px 8px; align-items: center; }
+      legend { opacity: 0.7; }
+      fieldset > .full { grid-column: 1 / -1; }
+      input, select, button, textarea { font: inherit; color: inherit; background: #0d1518; border: 1px solid #ffffff2a; border-radius: 4px; padding: 3px 6px; }
+      button { cursor: pointer; } button:hover { background: #22343a; }
+      button.on { background: #2f6f68; }
+      textarea { width: 100%; box-sizing: border-box; height: 140px; font: 11px monospace; }
+      pre { margin: 0; white-space: pre-wrap; font: 11px monospace; }
+      .row { display: flex; gap: 6px; flex-wrap: wrap; }
+      .help { opacity: 0.6; line-height: 1.4; }
+    </style>
+  </head>
+  <body>
+    <canvas id="view"></canvas>
+    <aside>
+      <div class="row">
+        <select id="levels"></select>
+        <button id="new">New</button>
+        <button id="addRing">+ Ring</button>
+        <button id="play">Play</button>
+      </div>
+      <fieldset>
+        <legend>Diagram overlay</legend>
+        <input class="full" type="file" id="img" accept="image/*" />
+        <label>Opacity</label><input type="range" id="imgAlpha" min="0" max="1" step="0.05" value="0.5" />
+        <label>Scale</label><input type="number" id="imgScale" value="1" step="0.01" />
+        <label>Offset x, y</label><span class="row"><input type="number" id="imgX" value="0" style="width:60px" /><input type="number" id="imgY" value="0" style="width:60px" /></span>
+      </fieldset>
+      <fieldset id="props"><legend>Selection</legend><span class="full help">Nothing selected</span></fieldset>
+      <div class="row"><button id="lint">Lint</button><button id="solve">Solve</button><button id="export">Export JSON</button><button id="download">Download</button></div>
+      <pre id="out"></pre>
+      <textarea id="json" spellcheck="false" placeholder="Exported JSON (edit and press Import)"></textarea>
+      <div class="row"><button id="import">Import</button></div>
+      <p class="help">
+        Drag a ring to move it. Drag the dot on its gap to turn the gap (owned pins stay put).<br />
+        Shift-drag from a ring to another ring to add a pin (owner to held).<br />
+        Drag a pin's end dot to move it. Delete removes the selection.<br />
+        Drag empty space to pan, wheel to zoom. Play mode uses the real rules.
+      </p>
+    </aside>
+    <script type="module" src="/tools/editor/editor.ts"></script>
+  </body>
+</html>

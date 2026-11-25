@@ -8,13 +8,15 @@ const files = (dir) => readdirSync(dir).flatMap((f) => {
   return statSync(p).isDirectory() ? files(p) : [p];
 });
 
-// Markers: the fixture flag, the reference site, and every reference file name and puzzle hash.
+// Markers: the fixture flag, the reference site, every reference file name and puzzle hash,
+// and each private fixture's id.
 const markers = new Set(['fixtureOnly', 'rotate-rings.com']);
 for (const dir of ['reference', 'fixtures/reference'].filter(existsSync)) {
   for (const f of files(dir)) {
     const name = f.split(/[\/]/).pop();
     if (/\.(webp|png|jpe?g|mp4)$/i.test(name)) markers.add(name);
     for (const hash of name.match(/[0-9a-f]{32}/g) ?? []) markers.add(hash);
+    if (dir === 'fixtures/reference' && name.endsWith('.json')) markers.add(`"${JSON.parse(readFileSync(f, 'utf8')).id}"`);
   }
 }
 

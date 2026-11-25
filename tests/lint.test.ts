@@ -30,13 +30,24 @@ test('a pin may not hold a closed ring', () => {
 
 test('no ring may start departable', () => {
   expect(errorsOf({ ...G1, rings: [...G1.rings, ring('x', 600, 0, 0)] })).toMatch(/ring x would depart/);
-  const gapOnPin = { ...G1, rings: [G1.rings[0], { ...G1.rings[1], gapAngle: 2.385 }] };
+  const gapOnPin = { ...G1, rings: [G1.rings[0], { ...G1.rings[1], gapAngle: Math.PI }] };
   expect(errorsOf(gapOnPin)).toMatch(/ring 1 would depart/);
 });
 
-test('warns about tangent or coincident rings', () => {
-  const tangent = { ...G3, rings: [...G3.rings, ring('t', 0, 350, 0)] }; // touches ring 3 from above
-  expect(lintLevel(tangent).warnings.join()).toMatch(/rings 3 and t touch/);
-  const concentric = { ...G3, rings: [...G3.rings, ring('k', 0, 0, 0, 105)] };
-  expect(lintLevel(concentric).warnings.join()).toMatch(/rings 1 and k touch/);
+test('warns when ring tubes overlap, not when rings are apart or nested clear', () => {
+  const crossing = { ...G3, rings: [...G3.rings, ring('x', 0, 380, 0)] }; // crosses ring 3 from above
+  expect(lintLevel(crossing).warnings.join()).toMatch(/rings 3 and x overlap/);
+  const touching = { ...G3, rings: [...G3.rings, ring('t', 0, 465, 0)] }; // tubes just touch
+  expect(lintLevel(touching).warnings.join()).toMatch(/rings 3 and t overlap/);
+  const apart = { ...G3, rings: [...G3.rings, ring('a', 0, 500, 0)] };
+  expect(lintLevel(apart).warnings.join()).not.toMatch(/ring.* a overlap/);
+  const nested = { ...G3, rings: [...G3.rings, ring('n', -160, 0, 0, 40)] }; // well inside ring 1
+  expect(lintLevel(nested).warnings.join()).not.toMatch(/ring.* n overlap/);
+});
+
+test('a board with no solution is an error', () => {
+  // Two rings that each pin the other: both locked forever.
+  const [a, b] = G1.rings;
+  const back = { ...G1.pins[0], id: 'q', owner: '2', held: '1', attach: Math.PI - b.gapAngle };
+  expect(errorsOf({ ...G1, rings: [a, b], pins: [...G1.pins, back] })).toMatch(/no solution/);
 });

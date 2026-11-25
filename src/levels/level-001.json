@@ -5,32 +5,32 @@
   "rings": [
     {
       "id": "a",
-      "cx": -120,
-      "cy": 0,
-      "r": 90,
+      "cx": -150,
+      "cy": 150,
+      "r": 80,
       "tube": 12,
       "gapHalf": 0.87,
-      "gapAngle": -2.4,
+      "gapAngle": 3.9269908169872414,
       "color": "c1"
     },
     {
       "id": "b",
       "cx": 0,
       "cy": 0,
-      "r": 90,
+      "r": 80,
       "tube": 12,
       "gapHalf": 0.87,
-      "gapAngle": 2,
+      "gapAngle": 1.5707963267948966,
       "color": "c2"
     },
     {
       "id": "c",
-      "cx": 120,
-      "cy": 0,
-      "r": 90,
+      "cx": 150,
+      "cy": -150,
+      "r": 80,
       "tube": 12,
       "gapHalf": 0.87,
-      "gapAngle": 0.9,
+      "gapAngle": 0,
       "color": "c3"
     }
   ],
@@ -39,16 +39,16 @@
       "id": "p1",
       "owner": "b",
       "held": "a",
-      "attach": 0.3605,
-      "len": 26.2411,
+      "attach": 0.7854,
+      "len": 52.132,
       "halfWidth": 0.12
     },
     {
       "id": "p2",
       "owner": "c",
       "held": "b",
-      "attach": -3.2605,
-      "len": 26.2411,
+      "attach": 2.3562,
+      "len": 52.132,
       "halfWidth": 0.12
     }
   ],
@@ -57,11 +57,11 @@
     "solution": [
       {
         "ring": "a",
-        "gapAngle": 1.1416
+        "gapAngle": -0.7854
       },
       {
         "ring": "b",
-        "gapAngle": -1.1416
+        "gapAngle": -0.7854
       }
     ]
   }

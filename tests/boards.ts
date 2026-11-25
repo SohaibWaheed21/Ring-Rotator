@@ -2,29 +2,20 @@
 // reference fixtures), plus a drag simulator that turns a ring in small steps the way
 // a finger would, so departures happen mid-drag exactly as in the real game.
 import { Engine, contactAngle } from '../src/engine/Engine';
-import { wrap } from '../src/engine/angles';
+import { angDelta, wrap } from '../src/engine/angles';
 import { GAP_HALF, PIN_HALF_WIDTH } from '../src/engine/config';
 import type { LevelDef, PinDef, RingDef } from '../src/engine/types';
 
 export const ring = (id: string, cx: number, cy: number, gapAngle: number, r = 100): RingDef =>
   ({ id, cx, cy, r, tube: 14, gapHalf: GAP_HALF, gapAngle, color: 'c1' });
 
-/** The two points where circles a and b cross; [0] is left of the a->b direction. */
-function crossings(a: RingDef, b: RingDef): [number, number][] {
-  const dx = b.cx - a.cx, dy = b.cy - a.cy, d = Math.hypot(dx, dy);
-  const l = (d * d + a.r * a.r - b.r * b.r) / (2 * d);
-  const h = Math.sqrt(a.r * a.r - l * l);
-  const mx = a.cx + (dx * l) / d, my = a.cy + (dy * l) / d;
-  return [[mx - (dy * h) / d, my + (dx * h) / d], [mx + (dy * h) / d, my - (dx * h) / d]];
-}
-
-/** A pin owned by `owner` sitting on one of the two places where it crosses `held`. */
-export function pinAt(id: string, owner: RingDef, held: RingDef, side: 0 | 1): PinDef {
-  const [x, y] = crossings(owner, held)[side];
+/** A pin whose stub runs from `owner` straight towards `held`'s centre, ending on held's near tube. */
+export function pinToward(id: string, owner: RingDef, held: RingDef): PinDef {
+  const d = Math.hypot(held.cx - owner.cx, held.cy - owner.cy);
   return {
     id, owner: owner.id, held: held.id, halfWidth: PIN_HALF_WIDTH,
-    attach: Math.atan2(y - owner.cy, x - owner.cx) - owner.gapAngle,
-    len: Math.hypot(x - owner.cx, y - owner.cy) - owner.r,
+    attach: Math.atan2(held.cy - owner.cy, held.cx - owner.cx) - owner.gapAngle,
+    len: d - held.r - owner.r,
   };
 }
 
@@ -50,18 +41,26 @@ export function turn(engine: Engine, id: string, target: number, dir: 1 | -1, st
   return departed.sort();
 }
 
-// G1: two rings, ring 1 owns one pin hooking ring 2.
-const g1r1 = ring('1', -80, 0, Math.PI, 110);
-const g1r2 = ring('2', 80, 0, 0, 110);
-export const G1: LevelDef = { schema: 1, id: 'test-g1', rings: [g1r1, g1r2], pins: [pinAt('p', g1r1, g1r2, 0)] };
+/** Replay moves as finger drags (shortest way round) and report whether the board clears. */
+export function replays(level: LevelDef, moves: { ring: string; gapAngle: number }[]) {
+  const e = new Engine(level);
+  for (const m of moves) turn(e, m.ring, m.gapAngle, angDelta(e.state.gapAngle[m.ring], m.gapAngle) >= 0 ? 1 : -1);
+  return e.isComplete();
+}
 
-// G3: four rings. Ring 3 hooks rings 1 and 4; ring 2 hooks ring 1.
-const r1 = ring('1', 0, 0, 3.6);
-const r2 = ring('2', 0, -150, -Math.PI / 2);
-const r3 = ring('3', 0, 150, Math.PI / 2);
-const r4 = ring('4', 150, 200, -Math.PI / 2);
+// Boards follow the reference style: rings apart, joined only by pin stubs.
+// G1: two rings, ring 1 owns one pin hooking ring 2 (contact on ring 2 faces left).
+const g1r1 = ring('1', -120, 0, Math.PI);
+const g1r2 = ring('2', 120, 0, 0);
+export const G1: LevelDef = { schema: 1, id: 'test-g1', rings: [g1r1, g1r2], pins: [pinToward('p', g1r1, g1r2)] };
+
+// G3: four rings. Ring 3 (top) hooks rings 1 (left) and 4 (right); ring 2 (bottom) hooks ring 1.
+const r1 = ring('1', -160, 0, Math.PI);
+const r2 = ring('2', 0, -290, -Math.PI / 2);
+const r3 = ring('3', 0, 250, Math.PI / 2);
+const r4 = ring('4', 160, 0, 0);
 export const G3: LevelDef = {
   schema: 1, id: 'test-g3', rings: [r1, r2, r3, r4],
-  pins: [pinAt('a', r3, r1, 1), pinAt('b', r3, r4, 0), pinAt('c', r2, r1, 1)],
+  pins: [pinToward('a', r3, r1), pinToward('b', r3, r4), pinToward('c', r2, r1)],
 };
 
