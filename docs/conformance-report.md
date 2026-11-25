@@ -32,18 +32,19 @@ guide"; the real game on the developer's phone is the final arbiter (experiments
 |---|---|---|---|
 | M1 | Topology: a pin is owned by one ring and straddles another | **matches** | Guide text and diagrams, all 5 levels (20 pins) |
 | M2 | R6 departure: a ring leaves when every active pin touching it is clear; cascades resolve in one move | **matches** | All 20 walkthrough steps give exactly the guide's departures, including cascades [1,2], [4,7], [6,5], [2,1] and five "no departure yet" steps in Level 4. Test: `walkthrough gives the expected departures at every step` |
-| M3 | R4 rotation lock (`ownedPinsClear`) | **consistent** (needs E1) | No guide step ever turns a ring while a pin it owns is engaged: Level 4 turns ring 1 only after ring 3's gap covers ring 1's pin, and turns ring 7 only after ring 3 has left; Level 5 turns ring 5 only after ring 3 has left. A guide written for a looser rule would not need that order. Direct check = E1 + probe P1 |
+| M3 | R4 rotation lock | **deviates, fix pending F1** | E1: a ring with one engaged shackle turns; two or more lock it until a held ring is gone. That is policy `atMostOneOwnedPinEngaged`, not our default `ownedPinsClear`. The guide's move order never needed the difference, which is why the replays still pass. Switch waits on F1 (what the single shackle does while its owner turns) |
 | M4 | Closed ring as an owner | **matches** | Level 4 ring 4 (closed) owns four pins and leaves in the cascade [4,7] once all four are clear |
 | M5 | Board geometry: rings never overlap; joined only by pin stubs | **deviated, fixed** | Every reference board keeps rings apart. Our M2 lint warned about touching rings and allowed crossing ones, and our M3 level used crossing rings. Fixed: lint now warns when tubes overlap (as gameplan 6.6 says), test boards and `level-001` were redrawn with separate rings |
 | M6 | Pin look: stub from the owner, crossbar straddling the held tube, plate inside the held tube | **deviated, cosmetic** | Our pin is a stub plus a torus collar. Fine for now; revisit in M7 (original art either way) |
-| M7 | Gap width | **close** | Measured half-width (tube centre-line) about 52 deg on levels 2 to 5, 37 deg on level 1; our default `GAP_HALF` is 50 deg |
-| U1 | Free vs snapped rotation | unknown | E2 |
+| M7 | Gap width and clear tolerance | **matches** | Measured half-width (tube centre-line) about 52 deg on levels 2 to 5. P2: one gap does cover two pins 90 deg apart, as our model predicts. `GAP_HALF` default moved to 0.91 rad (52 deg) |
+| M8 | Order matters (Level 3 alternative order) | **matches** | P3: turning ring 1 onto ring 2's pin first frees only ring 2 |
+| U1 | Free vs snapped rotation | **matches** | E2: follows the finger around the centre, both directions, stays where released. Same as our input |
 | U2 | Pins re-engage when a gap turns away again | unknown | E3. Our model: yes (clearness is recomputed every move) |
-| U3 | Exact clear tolerance (how precisely a gap must face a pin) | unknown | Probe P2. With the measured gap, our solver finds shortcuts on Level 4 (6 moves vs 8) and Level 5 (5 vs 6) by covering two pins with one gap. If the real game refuses them, the clear window should be measured from the visible opening (between the rounded tips) instead of the tube centre-line; see proposal below |
-| U4 | R5 detach (owner turning away swings its pins off) | unknown | Not exercised by any guide step. E1/E3 |
-| U5 | Departure motion and timing | unknown | E4 (ours: slide out through the gap 0.25 s, then shatter about 0.6 s) |
-| U6 | Score formula | unknown | E5 (ours: k-th ring of a move scores k x 100) |
-| U7 | Tap feedback, power-ups, undo/restart | unknown | E6, E7, E8 |
+| U3 | Exact clear tolerance | **matches** | P2: the solver's shortcut (one gap covering two pins) works in the real game. Keep `gapHalf` measured at the tube centre-line |
+| U4 | R5: what a single engaged shackle does while its owner turns | unknown, **blocks the R4 switch** | Follow-up F1/F2. Our current R5 would detach it after 0.15 rad, which under the new R4 would clear Level 1 just by nudging ring 1; that seems unlikely |
+| U5 | Departure motion and timing | partly known | E4: the freed ring shatters and disappears. Whether it moves first is follow-up E4 detail (ours: slides out through the gap 0.25 s, then shatters). Our animation is our own style either way |
+| U6 | Score formula | unknown | E5: probably based on time and number of moves. Ours is our own design anyway (k-th ring of a move scores k x 100); revisit in M7 |
+| U7 | Tap feedback, power-ups, undo/restart | partly known | E7: Hint names the next ring to move; Firework destroys a random shackle or ring; Hammer not reported yet. E8: a pause button leads to restart or main menu; no undo. E6 open. We build original versions in M7 |
 
 ## Guide wording vs traced pins
 
@@ -54,14 +55,12 @@ direction, as a player lines the gap up with the pin they can see. One step take
 would miss: Level 2 step 1 says "lower left" (225 deg) for a pin at 180 deg, just outside our
 clear window.
 
-## Proposed changes to Section 6 (not applied; waiting for the developer)
+## Changes to Section 6 from the experiments (2026-11-26)
 
-1. **U3, clear tolerance.** If probe P2 fails on the real game: redefine `gapHalf` as the
-   half-width of the *visible* opening (between the rounded tube ends). The renderer then draws
-   the centre-line arc to `gapHalf + tube / r`, and the tracer measures the visible opening
-   (about 45 deg instead of 52). R2 stays as written.
-2. **GAP_HALF default.** If P2 passes, move the default from 0.87 to 0.91 rad (52 deg) to match
-   the measured boards.
+1. **Applied:** `GAP_HALF` default 0.91 rad (P2 passed); `ROTATION_MODE` free confirmed (E2);
+   E1 result recorded under R4.
+2. **Pending F1:** switch `ROTATION_POLICY` to `atMostOneOwnedPinEngaged` and rewrite R5 to
+   match what a single shackle does while its owner turns.
 3. **6.7 golden replays.** G1 to G5 now run against the private fixtures (done; see
    `tests/reference.test.ts`). G1 and G3 also run on our own generic boards.
 

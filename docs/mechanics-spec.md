@@ -72,6 +72,7 @@ A closed ring is never clear.
 **R3. A pin is *active* when** both its rings are still present AND the pin is not in `state.detached`.
 
 **R4. Who may rotate (`canRotate`).** [inferred from the Level 11 recording; (?) see experiment E1] A ring may rotate only if **every active pin it owns is clear**. Rationale: an owned pin hooks another ring; rotating the owner would drag the stub off that ring's tube, so the stub must already be in the held ring's gap. This is consistent with the developer's report that rings with two or more hooks are not free; their wording about rings with a single hook is ambiguous, which is why experiment E1 exists.
+**E1 result (2026-11-26):** in the real game a ring with **one** engaged shackle turns freely; a ring with two or more stays locked until one of the rings it holds is gone. That matches `'atMostOneOwnedPinEngaged'`, not the current default. The default is switched once follow-up F1 says what the single shackle does while its owner turns (see R5).
 Implement as a swappable policy:
 ```ts
 type RotationPolicy = 'ownedPinsClear' /* default */ | 'atMostOneOwnedPinEngaged';
@@ -122,11 +123,11 @@ Emit events such as `locked`, `departed`, `levelComplete` so the renderer and au
 ### 6.5 Tunable constants (`config.ts`, all (?) until tuned against the real game)
 | Name | Default | Meaning |
 |---|---|---|
-| `GAP_HALF` | 0.87 rad (about 50 degrees) | half-width of a ring's gap |
+| `GAP_HALF` | 0.91 rad (about 52 degrees) | half-width of a ring's gap at the tube centre-line. Measured on reference boards; P2 confirmed one gap can clear two pins 90 degrees apart |
 | `PIN_HALF_WIDTH` | 0.12 rad | angular half-width a pin blocks |
 | `DETACH_ANGLE` | 0.15 rad | owner rotation after which its pins detach |
 | `ROTATION_POLICY` | `'ownedPinsClear'` | see R4 |
-| `ROTATION_MODE` | `'free'` | `'free'` or `'snapped'` (?) |
+| `ROTATION_MODE` | `'free'` | confirmed by E2: follows the finger around the centre, both directions, stays where released |
 
 ### 6.6 Level lint rules (also run by the tools)
 - Every pin's `owner` and `held` exist and differ.
