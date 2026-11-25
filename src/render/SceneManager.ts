@@ -1,0 +1,77 @@
+// SceneManager: owns the Babylon engine, the scene, the orthographic camera, the
+// key light and the render loop. Other render modules add meshes to `scene`.
+// Input asks it to turn pointer (screen) coordinates into world coordinates.
+//
+// World space = engine space: x right, y up, in level units. The board lies flat
+// on z = 0 and the camera looks straight at it from -z.
+import { Engine } from '@babylonjs/core/Engines/engine';
+import { Scene } from '@babylonjs/core/scene';
+import { Camera } from '@babylonjs/core/Cameras/camera';
+import { FreeCamera } from '@babylonjs/core/Cameras/freeCamera';
+import { DirectionalLight } from '@babylonjs/core/Lights/directionalLight';
+import { Vector3 } from '@babylonjs/core/Maths/math.vector';
+import { Color4 } from '@babylonjs/core/Maths/math.color';
+import { DPR_CAP } from '../config';
+
+export class SceneManager {
+  readonly engine: Engine;
+  readonly scene: Scene;
+  private readonly camera: FreeCamera;
+  private half = 1;       // half-size of the square area that must always be visible
+  private worldPerPx = 1; // world units per CSS pixel, updated on resize
+
+  constructor(private readonly canvas: HTMLCanvasElement) {
+    this.engine = new Engine(canvas, true, { stencil: false });
+    this.engine.setHardwareScalingLevel(1 / Math.min(devicePixelRatio, DPR_CAP));
+
+    this.scene = new Scene(this.engine);
+    this.scene.clearColor = new Color4(0.055, 0.1, 0.12, 1);
+    this.scene.detachControl(); // we handle pointers ourselves; skip Babylon's per-move picking
+
+    // Orthographic camera: no perspective, so a ring looks the same anywhere on screen
+    // and screen distance maps linearly to world distance (which keeps picking simple).
+    this.camera = new FreeCamera('camera', new Vector3(0, 0, -500), this.scene);
+    this.camera.setTarget(Vector3.Zero());
+    this.camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
+
+    // One key light from the upper left, in front of the board, for a crisp glint.
+    // The soft overall lighting comes from the environment texture (Materials.ts).
+    new DirectionalLight('key', new Vector3(0.5, -0.6, 1), this.scene).intensity = 1.5;
+
+    addEventListener('resize', () => this.resize());
+  }
+
+  /** Keep a square of half-size `half` (world units) around the origin visible at any aspect ratio. */
+  fit(half: number) {
+    this.half = half;
+    this.resize();
+  }
+
+  /** Screen (client) pixel position -> world position on the board plane. */
+  toWorld(clientX: number, clientY: number): [number, number] {
+    const r = this.canvas.getBoundingClientRect();
+    return [
+      (clientX - r.left - r.width / 2) * this.worldPerPx,
+      -(clientY - r.top - r.height / 2) * this.worldPerPx, // screen y points down, world y up
+    ];
+  }
+
+  unitsPerPx() {
+    return this.worldPerPx;
+  }
+
+  start() {
+    this.engine.runRenderLoop(() => this.scene.render());
+  }
+
+  private resize() {
+    this.engine.resize();
+    const { clientWidth: w, clientHeight: h } = this.canvas;
+    this.worldPerPx = (2 * this.half) / Math.min(w, h);
+    const c = this.camera;
+    c.orthoLeft = (-w / 2) * this.worldPerPx;
+    c.orthoRight = (w / 2) * this.worldPerPx;
+    c.orthoTop = (h / 2) * this.worldPerPx;
+    c.orthoBottom = (-h / 2) * this.worldPerPx;
+  }
+}

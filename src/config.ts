@@ -1,2 +1,9 @@
-// App-wide constants. GAME_TITLE is the single place the working name lives.
+// App-wide constants for rendering and input. Engine rule constants live in
+// src/engine/config.ts (added in M2). GAME_TITLE is the single place the name lives.
 export const GAME_TITLE = 'RingLoop';
+
+/** Max device pixels rendered per CSS pixel. Sharp on hi-dpi screens, cheap on weak GPUs. */
+export const DPR_CAP = 1.5;
+
+/** Extra grab distance around a ring's tube, in CSS pixels (fingers are fat). */
+export const TOUCH_SLOP_PX = 16;
