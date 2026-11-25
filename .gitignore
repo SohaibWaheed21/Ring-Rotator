@@ -1,0 +1,5 @@
+node_modules/
+dist/
+# Private reference material: never commit, never ship (gameplan 2.3, 7.5)
+reference/
+fixtures/reference/
