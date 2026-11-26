@@ -223,6 +223,20 @@ export function build(spec: Spec, id: string, rand = rng(1)): LevelDef {
 
 // ---- rating ----
 
+/** Play the moves as small drags with the real engine (pin sliding on); true if the board clears. */
+function replays(level: LevelDef, moves: { ring: string; gapAngle: number }[]) {
+  const e = new Engine(level);
+  for (const m of moves) {
+    let left = angDelta(e.state.gapAngle[m.ring], m.gapAngle);
+    while (Math.abs(left) > 1e-9 && e.state.present.has(m.ring)) {
+      const d = Math.sign(left) * Math.min(0.01, Math.abs(left));
+      left -= d;
+      if (!e.rotateBy(m.ring, d).ok) return false;
+    }
+  }
+  return e.isComplete();
+}
+
 export interface Rated { level: LevelDef; moves: number; setup: number; explored: number; locked: number; difficulty: number; }
 
 /**
@@ -232,8 +246,8 @@ export interface Rated { level: LevelDef; moves: number; setup: number; explored
 export function rate(level: LevelDef): Rated | null {
   const { errors, warnings } = lintLevel(level, { skipSolver: true }); // solved just below
   if (errors.length || warnings.length) return null;
-  const { solution, explored } = solve(level, 150_000);
-  if (!solution) return null;
+  const { solution, explored } = solve(level, 150_000, { slack: 0 }); // fast search without pin sliding
+  if (!solution || !replays(level, solution)) return null;            // must also work with sliding
   const e = new Engine(level);
   const locked = level.rings.filter((r) => !e.canRotate(r.id)).length;
   const setup = solution.filter((m) => !e.rotateBy(m.ring, angDelta(e.state.gapAngle[m.ring], m.gapAngle)).events.length).length;

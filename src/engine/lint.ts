@@ -41,7 +41,7 @@ export function lintLevel(level: LevelDef, { skipSolver = false } = {}): LintRes
     for (const r of level.rings) if (engine.isFree(r.id)) errors.push(`ring ${r.id} would depart before any move`);
   }
 
-  if (!skipSolver && !errors.length && !solve(level).solution) errors.push('the solver found no solution');
+  if (!skipSolver && !errors.length && !solve(level, 200_000, { slack: 0 }).solution) errors.push('the solver found no solution'); // slack 0: fast, and still valid with sliding
 
   // Rings sit side by side and are joined only by pins (as in the reference boards); tubes that
   // overlap would pass through each other when a ring turns or slides out.

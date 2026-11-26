@@ -2,7 +2,8 @@
 // Departures inside one move are compared as sorted lists (order within a move is not significant).
 import { describe, expect, test } from 'vitest';
 import { Engine } from '../src/engine/Engine';
-import { G1, G3, contactOf, ring, turn } from './boards';
+import { G1, G3, contactOf, pinToward, ring, turn } from './boards';
+import { angDist } from '../src/engine/angles';
 import type { LevelDef } from '../src/engine/types';
 
 describe('golden replays', () => {
@@ -20,11 +21,15 @@ describe('golden replays', () => {
     expect(e.isComplete()).toBe(true);
   });
 
-  test('G3: ring 3 is locked at the start (two engaged pins)', () => {
+  test('G3: ring 3 (two engaged pins) only nudges a few degrees, then jams; nothing leaves', () => {
     const e = new Engine(G3);
     const before = e.state.gapAngle['3'];
-    expect(e.rotateBy('3', 0.1)).toEqual({ ok: false, reason: 'locked', events: [{ type: 'locked', id: '3' }] });
-    expect(e.state.gapAngle['3']).toBe(before);
+    const res = e.rotateBy('3', 1);
+    expect(res.events).toEqual([{ type: 'locked', id: '3' }]);
+    const turned = Math.abs(e.state.gapAngle['3'] - before);
+    expect(turned).toBeGreaterThan(0.01);
+    expect(turned).toBeLessThan(0.15); // a few degrees, not a turn
+    expect(e.rotateBy('3', 1)).toEqual({ ok: false, reason: 'locked', events: [{ type: 'locked', id: '3' }] }); // already jammed
   });
 
   test('G3 alternative order: clearing ring 2 first departs [2] only', () => {
@@ -74,18 +79,34 @@ describe('rules', () => {
     expect(e.rotateBy('2', 0).events).toEqual([{ type: 'departed', id: 'x' }]);
   });
 
-  test('policy atMostOneOwnedPinEngaged: owner drags its one pin, which detaches past DETACH_ANGLE', () => {
-    const e = new Engine(G1, { rotationPolicy: 'atMostOneOwnedPinEngaged', detachAngle: 0.15 });
-    expect(e.rotateBy('1', 0.1)).toEqual({ ok: true, events: [] });
-    expect(e.state.detached.size).toBe(0);
-    const res = e.rotateBy('1', 0.1); // 0.2 from start > 0.15
-    expect(e.state.detached.has('p')).toBe(true);
-    expect(res.events.filter((ev) => ev.type === 'departed').length).toBe(2); // nothing holds either ring now
+  test('G1 (experiment): a gap just short of the pin; nudging the owner slides the pin in and frees both', () => {
+    const window = G1.rings[1].gapHalf! - G1.pins[0].halfWidth;
+    for (const side of [1, -1]) {
+      const near = { ...G1, rings: [G1.rings[0], { ...G1.rings[1], gapAngle: Math.PI + side * (window + 0.05) }] };
+      const dirs = [1, -1].map((d) => new Engine(near).rotateBy('1', d).events.filter((ev) => ev.type === 'departed').length);
+      expect(dirs.sort()).toEqual([0, 2]); // one way slides the pin into the gap, the other way jams
+    }
   });
 
-  test('policy atMostOneOwnedPinEngaged still locks a ring with two engaged pins', () => {
-    const e = new Engine(G3, { rotationPolicy: 'atMostOneOwnedPinEngaged' });
-    expect(e.rotateBy('3', 0.1).reason).toBe('locked');
+  test('a gap far from the pin: nudging the owner cannot free anything', () => {
+    for (const d of [1, -1]) expect(new Engine(G1).rotateBy('1', d).events).toEqual([{ type: 'locked', id: '1' }]);
+  });
+
+  test('R5: an owner whose pin is clear turns freely; the pin leaves through the gap and detaches', () => {
+    // a is held by b and d (below it); c holds b. Clearing b's pin on a leaves a (still held by d) and lets b turn.
+    const [a, b, c, d] = [ring('a', 0, 0, Math.PI), ring('b', 240, 0, Math.PI / 2), ring('c', 480, 0, 0), ring('d', 0, -240, -Math.PI / 2)];
+    const level: LevelDef = { schema: 1, id: 't', rings: [a, b, c, d], pins: [pinToward('ba', b, a), pinToward('da', d, a), pinToward('cb', c, b)] };
+    const e = new Engine(level);
+    turn(e, 'a', 0, -1); // a's gap onto b's pin
+    expect(e.state.present.has('a')).toBe(true);
+    const before = e.state.gapAngle['b'];
+    expect(e.rotateBy('b', 1).events).toEqual([]);
+    expect(angDist(e.state.gapAngle['b'], before)).toBeCloseTo(1); // the whole turn
+    expect(e.state.detached.has('ba')).toBe(true);
+  });
+
+  test('slack 0: an owner with an engaged pin cannot move at all', () => {
+    expect(new Engine(G1, { slack: 0 }).rotateBy('1', 0.1).reason).toBe('locked');
   });
 });
 

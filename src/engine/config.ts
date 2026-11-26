@@ -10,18 +10,13 @@ export const GAP_HALF = 0.91;
 /** Default angular half-width a pin blocks on the held ring. Used when authoring levels. */
 export const PIN_HALF_WIDTH = 0.12;
 
-/** Owner rotation (radians) after which its pins swing off and detach for good (R5). */
-export const DETACH_ANGLE = 0.15;
-
 /**
- * Who may rotate (R4). 'ownedPinsClear' is confirmed by follow-ups F1/F2: a ring whose shackle
- * is still engaged cannot turn, because the stub collides with the held ring's tube; it can
- * pass only through that ring's gap. The other policy stays for experiments.
- * - ownedPinsClear: every active pin the ring owns must be clear.
- * - atMostOneOwnedPinEngaged: a ring may drag at most one engaged pin along.
+ * Pin slack (R4/R5), as a fraction of the held ring's tube thickness: how far a pin's tip may drift
+ * off the tube it straddles. An owner with engaged pins can therefore nudge a few degrees (about 6
+ * on our boards), sliding its pins about 9 degrees along the rings they hold; a clear pin whose tip
+ * leaves the tube (out through the gap) detaches. Confirmed by experiment G1; the size is a guess.
  */
-export type RotationPolicy = 'ownedPinsClear' | 'atMostOneOwnedPinEngaged';
-export const ROTATION_POLICY: RotationPolicy = 'ownedPinsClear';
+export const PIN_SLACK = 0.15;
 
 /** Free 1:1 rotation, no snapping: confirmed by E2. Read by input. */
 export type RotationMode = 'free' | 'snapped';

@@ -16,7 +16,7 @@ for (const file of files) {
   try {
     const level = parseLevel(JSON.parse(readFileSync(file, 'utf8')), file);
     const { errors, warnings } = lintLevel(level, { skipSolver: true });
-    const { solution, explored } = errors.length ? { solution: null, explored: 0 } : solve(level);
+    const { solution, explored } = errors.length ? { solution: null, explored: 0 } : solve(level, 200_000, { slack: 0 }); // fast; valid with sliding too
     if (!errors.length && !solution) errors.push('the solver found no solution');
     console.log(`${errors.length ? 'FAIL' : 'ok  '} ${file}${solution ? `  (${solution.length} moves, ${explored} states)` : ''}`);
     for (const m of errors) console.log(`       error: ${m}`);

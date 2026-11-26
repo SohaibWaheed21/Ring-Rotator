@@ -9,8 +9,8 @@
       "cy": 0,
       "r": 80,
       "tube": 12,
-      "gapHalf": 0.91,
-      "gapAngle": 4.7124,
+      "gapHalf": null,
+      "gapAngle": 0,
       "color": "c1"
     },
     {
@@ -29,8 +29,8 @@
       "cy": 177.5352,
       "r": 80,
       "tube": 12,
-      "gapHalf": null,
-      "gapAngle": 0,
+      "gapHalf": 0.91,
+      "gapAngle": 1.0472,
       "color": "c3"
     },
     {
@@ -40,7 +40,7 @@
       "r": 80,
       "tube": 12,
       "gapHalf": 0.91,
-      "gapAngle": 2.0944,
+      "gapAngle": 1.0472,
       "color": "c4"
     },
     {
@@ -49,8 +49,8 @@
       "cy": 0,
       "r": 80,
       "tube": 12,
-      "gapHalf": 0.91,
-      "gapAngle": 1.5708,
+      "gapHalf": null,
+      "gapAngle": 0,
       "color": "c5"
     },
     {
@@ -69,14 +69,14 @@
       "cy": -177.5352,
       "r": 80,
       "tube": 12,
-      "gapHalf": null,
-      "gapAngle": 0,
+      "gapHalf": 0.91,
+      "gapAngle": 4.7124,
       "color": "c3"
     },
     {
       "id": "h",
-      "cx": -410,
-      "cy": 0,
+      "cx": -307.5,
+      "cy": 177.5352,
       "r": 80,
       "tube": 12,
       "gapHalf": 0.91,
@@ -85,46 +85,22 @@
     },
     {
       "id": "i",
-      "cx": -512.5,
+      "cx": 307.5,
       "cy": -177.5352,
       "r": 80,
       "tube": 12,
       "gapHalf": 0.91,
-      "gapAngle": 4.1888,
+      "gapAngle": 0,
       "color": "c4"
     }
   ],
   "pins": [
     {
-      "id": "pca",
-      "owner": "c",
-      "held": "a",
+      "id": "pag",
+      "owner": "a",
+      "held": "g",
       "halfWidth": 0.12,
-      "attach": 4.1888,
-      "len": 45
-    },
-    {
-      "id": "pda",
-      "owner": "d",
-      "held": "a",
-      "halfWidth": 0.12,
-      "attach": 3.1416,
-      "len": 45
-    },
-    {
-      "id": "pea",
-      "owner": "e",
-      "held": "a",
-      "halfWidth": 0.12,
-      "attach": 4.7124,
-      "len": 45
-    },
-    {
-      "id": "pfe",
-      "owner": "f",
-      "held": "e",
-      "halfWidth": 0.12,
-      "attach": 4.1888,
+      "attach": 5.236,
       "len": 45
     },
     {
@@ -132,7 +108,15 @@
       "owner": "g",
       "held": "f",
       "halfWidth": 0.12,
-      "attach": 3.1416,
+      "attach": 4.7124,
+      "len": 45
+    },
+    {
+      "id": "pef",
+      "owner": "e",
+      "held": "f",
+      "halfWidth": 0.12,
+      "attach": 5.236,
       "len": 45
     },
     {
@@ -140,7 +124,23 @@
       "owner": "a",
       "held": "b",
       "halfWidth": 0.12,
-      "attach": 1.5708,
+      "attach": 0,
+      "len": 45
+    },
+    {
+      "id": "ped",
+      "owner": "e",
+      "held": "d",
+      "halfWidth": 0.12,
+      "attach": 1.0472,
+      "len": 45
+    },
+    {
+      "id": "pac",
+      "owner": "a",
+      "held": "c",
+      "halfWidth": 0.12,
+      "attach": 1.0472,
       "len": 45
     },
     {
@@ -148,48 +148,52 @@
       "owner": "e",
       "held": "h",
       "halfWidth": 0.12,
-      "attach": 1.5708,
+      "attach": 2.0944,
       "len": 45
     },
     {
-      "id": "pih",
+      "id": "pig",
       "owner": "i",
-      "held": "h",
+      "held": "g",
       "halfWidth": 0.12,
       "attach": 3.1416,
       "len": 45
     }
   ],
   "meta": {
-    "difficulty": 14.3,
+    "difficulty": 14.4,
     "solution": [
       {
         "ring": "b",
         "gapAngle": 3.1416
       },
       {
-        "ring": "a",
-        "gapAngle": 1.0472
+        "ring": "c",
+        "gapAngle": 4.1888
       },
       {
-        "ring": "a",
-        "gapAngle": 2.618
-      },
-      {
-        "ring": "h",
-        "gapAngle": 6.2832
-      },
-      {
-        "ring": "e",
-        "gapAngle": 5.236
+        "ring": "d",
+        "gapAngle": 4.1888
       },
       {
         "ring": "f",
         "gapAngle": 6.2832
       },
       {
+        "ring": "g",
+        "gapAngle": 2.0944
+      },
+      {
+        "ring": "f",
+        "gapAngle": 2.0944
+      },
+      {
+        "ring": "g",
+        "gapAngle": 6.2832
+      },
+      {
         "ring": "h",
-        "gapAngle": 4.1888
+        "gapAngle": 5.236
       }
     ]
   }

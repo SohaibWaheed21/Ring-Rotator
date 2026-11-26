@@ -20,7 +20,7 @@ test.each(levels)('%s passes lint and its solution clears the board', (_, level)
     turn(e, ring, gapAngle, angDelta(e.state.gapAngle[ring], gapAngle) >= 0 ? 1 : -1);
   }
   expect(e.isComplete()).toBe(true);
-});
+}, 60_000); // the biggest boards take the solver a few seconds
 
 test('difficulty rises in a sawtooth: each block of five levels is harder on average than the last', () => {
   const d = LEVELS.map((boards) => Math.max(...boards.map((b) => b.meta!.difficulty!)));

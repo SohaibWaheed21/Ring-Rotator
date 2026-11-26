@@ -71,14 +71,13 @@ A closed ring is never clear.
 
 **R3. A pin is *active* when** both its rings are still present AND the pin is not in `state.detached`.
 
-**R4. Who may rotate (`canRotate`).** [inferred from the Level 11 recording; (?) see experiment E1] A ring may rotate only if **every active pin it owns is clear**. Rationale: an owned pin hooks another ring; rotating the owner would drag the stub off that ring's tube, so the stub must already be in the held ring's gap. This is consistent with the developer's report that rings with two or more hooks are not free; their wording about rings with a single hook is ambiguous, which is why experiment E1 exists.
-**Confirmed (E1 + follow-ups F1/F2, 2026-11-26):** a ring that owns an engaged shackle cannot turn, even with just one (Level 1 ring 1 cannot be dragged; Level 4 ring 7 is blocked because its shackle collides with the inner side of ring 3's tube). Rings that are only *held* by shackles turn freely. So `'ownedPinsClear'` is correct and stays the default. The physical reason also explains R5: the stub can only swing out through the held ring's gap.
-Implement as a swappable policy:
-```ts
-type RotationPolicy = 'ownedPinsClear' /* default */ | 'atMostOneOwnedPinEngaged';
-```
+**R4. Turning an owner: pins slide, then jam** [confirmed: E1, F1, F2, G1 (2026-11-26)]. A pin's tip follows its owner's *current* angle. Because every pin lies on the line between the two centres, turning the owner a little slides the tip *along* the held ring's tube. The tip may drift at most `PIN_SLACK` x (held tube thickness) off that tube; past that it jams (F2: "collides with the inner layer"). So:
+- A ring whose owned pins are all clear (or that owns none) turns freely.
+- A ring that owns an engaged pin can only **nudge** a few degrees (about 6 on our boards, moving its pins about 9 degrees along the held rings), then stops and reports `locked` (G1a, G1b: "slightly nudges").
+- A nudge can push a pin into a nearby gap, which clears it and can free rings (G1c: "yes").
+Owner turns are evaluated in small steps (at most 0.02 rad) so a tip can never jump through a tube.
 
-**R5. Detaching.** Once an owner has turned away from its initial angle by more than `DETACH_ANGLE` (default 0.15 rad), its owned pins are added to `state.detached` permanently. (The stub has swung away from the held ring.)
+**R5. Detaching** [follows from R4]. When an owner turns and a *clear* pin's tip leaves the held tube (it passes out through the gap, drifting more than the slack), that pin is added to `state.detached` permanently.
 
 **R6. Departure.** A ring departs when **every active pin touching it is clear**, where "touching" means pins it owns and pins that hook it. A ring with no active pins at all also departs. Departure is permanent and **automatic**; there is no separate tap. Resolve to a fixed point:
 ```ts
@@ -125,8 +124,7 @@ Emit events such as `locked`, `departed`, `levelComplete` so the renderer and au
 |---|---|---|
 | `GAP_HALF` | 0.91 rad (about 52 degrees) | half-width of a ring's gap at the tube centre-line. Measured on reference boards; P2 confirmed one gap can clear two pins 90 degrees apart |
 | `PIN_HALF_WIDTH` | 0.12 rad | angular half-width a pin blocks |
-| `DETACH_ANGLE` | 0.15 rad | owner rotation after which its pins detach |
-| `ROTATION_POLICY` | `'ownedPinsClear'` | see R4 |
+| `PIN_SLACK` | 0.15 (fraction of the held tube thickness) | how far a pin tip may drift off its held tube; sets how far an engaged owner can nudge (R4, R5). Behaviour confirmed by G1, size estimated |
 | `ROTATION_MODE` | `'free'` | confirmed by E2: follows the finger around the centre, both directions, stays where released |
 
 ### 6.6 Level lint rules (also run by the tools)
