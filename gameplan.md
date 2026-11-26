@@ -274,6 +274,13 @@ A level must never start with a ring that already satisfies R6 (lint rule).
 
 **R9. Order emerges from the rules.** Outer rings must be cleared before the rings they hook can leave. Do not hard-code an order.
 
+### 6.3b Slide bars and stop rods (M6; confirmed by G2, G3, G4, 2026-11-26; not built yet)
+- **One object, two looks.** A *bar* (straight, L or U shaped) and a *stop rod* (short, straight, grey) are the same thing: a rigid piece held on a straight **track** by fixed guides (*clamps*, also called *shackles*). The guides do not lock anything (G4); they only keep the piece on its track.
+- **Moving it.** The player drags the piece along its track, **either direction** (G2e, G3a).
+- **Collisions, both ways.** A piece and a ring tube cannot pass through each other. A piece can only cross a ring's circle where that ring's gap is; turning the ring's gap onto the piece lets it pass (G3b). A ring cannot turn if its tube would hit a piece (G3c); while a piece lies across its circle, the ring can only turn as long as its gap stays around the piece (this is the "stop" effect).
+- **Release.** Once the piece is pulled clear of its guides it is free and **shatters** like a departing ring (G2e). Planned: the level is complete when all rings are gone (pieces left over are cleared automatically, as the guide shows bars removed after the last ring).
+- **Rings and pieces.** A ring may fly away while a piece is still inside it, as long as they do not collide (G3e). A ring's stub can hook a piece instead of a ring (reference Level 16); such a pin is **clear once the piece has slid out from under the stub** (G3f: "yes, I guess", so behind a flag).
+
 ### 6.4 Move processing
 ```ts
 rotateBy(ringId, delta): MoveResult {
