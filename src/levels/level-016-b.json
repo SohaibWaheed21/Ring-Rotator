@@ -1,0 +1,186 @@
+{
+  "schema": 1,
+  "id": "o-016",
+  "title": "Ripple",
+  "rings": [
+    {
+      "id": "a",
+      "cx": 0,
+      "cy": 0,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 4.1888,
+      "color": "c1"
+    },
+    {
+      "id": "b",
+      "cx": 205,
+      "cy": 0,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 4.7124,
+      "color": "c2"
+    },
+    {
+      "id": "c",
+      "cx": 102.5,
+      "cy": 177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": null,
+      "gapAngle": 0,
+      "color": "c3"
+    },
+    {
+      "id": "d",
+      "cx": 307.5,
+      "cy": 177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 0,
+      "color": "c4"
+    },
+    {
+      "id": "e",
+      "cx": 0,
+      "cy": 355.0704,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 2.0944,
+      "color": "c5"
+    },
+    {
+      "id": "f",
+      "cx": 205,
+      "cy": 355.0704,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 0,
+      "color": "c1"
+    },
+    {
+      "id": "g",
+      "cx": 102.5,
+      "cy": 532.6056,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 2.0944,
+      "color": "c2"
+    },
+    {
+      "id": "h",
+      "cx": 307.5,
+      "cy": 532.6056,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 1.0472,
+      "color": "c3"
+    }
+  ],
+  "pins": [
+    {
+      "id": "pca",
+      "owner": "c",
+      "held": "a",
+      "halfWidth": 0.12,
+      "attach": 4.1888,
+      "len": 45
+    },
+    {
+      "id": "pcf",
+      "owner": "c",
+      "held": "f",
+      "halfWidth": 0.12,
+      "attach": 1.0472,
+      "len": 45
+    },
+    {
+      "id": "pfd",
+      "owner": "f",
+      "held": "d",
+      "halfWidth": 0.12,
+      "attach": 5.236,
+      "len": 45
+    },
+    {
+      "id": "pdb",
+      "owner": "d",
+      "held": "b",
+      "halfWidth": 0.12,
+      "attach": 4.1888,
+      "len": 45
+    },
+    {
+      "id": "pce",
+      "owner": "c",
+      "held": "e",
+      "halfWidth": 0.12,
+      "attach": 2.0944,
+      "len": 45
+    },
+    {
+      "id": "pfg",
+      "owner": "f",
+      "held": "g",
+      "halfWidth": 0.12,
+      "attach": 2.0944,
+      "len": 45
+    },
+    {
+      "id": "pfh",
+      "owner": "f",
+      "held": "h",
+      "halfWidth": 0.12,
+      "attach": 1.0472,
+      "len": 45
+    },
+    {
+      "id": "pcb",
+      "owner": "c",
+      "held": "b",
+      "halfWidth": 0.12,
+      "attach": 5.236,
+      "len": 45
+    }
+  ],
+  "meta": {
+    "difficulty": 11.9,
+    "solution": [
+      {
+        "ring": "a",
+        "gapAngle": 1.0472
+      },
+      {
+        "ring": "b",
+        "gapAngle": 1.5708
+      },
+      {
+        "ring": "d",
+        "gapAngle": 2.0944
+      },
+      {
+        "ring": "e",
+        "gapAngle": 5.236
+      },
+      {
+        "ring": "g",
+        "gapAngle": 5.236
+      },
+      {
+        "ring": "h",
+        "gapAngle": 4.1888
+      },
+      {
+        "ring": "f",
+        "gapAngle": 4.1888
+      }
+    ]
+  }
+}

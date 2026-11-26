@@ -1,0 +1,134 @@
+{
+  "schema": 1,
+  "id": "o-010",
+  "title": "Lantern",
+  "rings": [
+    {
+      "id": "a",
+      "cx": 0,
+      "cy": 0,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 5.236,
+      "color": "c1"
+    },
+    {
+      "id": "b",
+      "cx": -102.5,
+      "cy": 177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 0.5236,
+      "color": "c2"
+    },
+    {
+      "id": "c",
+      "cx": -205,
+      "cy": 355.0704,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 3.1416,
+      "color": "c3"
+    },
+    {
+      "id": "d",
+      "cx": -102.5,
+      "cy": 532.6056,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 0,
+      "color": "c4"
+    },
+    {
+      "id": "e",
+      "cx": -205,
+      "cy": 710.1408,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 3.1416,
+      "color": "c5"
+    },
+    {
+      "id": "f",
+      "cx": -102.5,
+      "cy": 887.676,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 1.0472,
+      "color": "c1"
+    }
+  ],
+  "pins": [
+    {
+      "id": "pab",
+      "owner": "a",
+      "held": "b",
+      "halfWidth": 0.12,
+      "attach": 3.1416,
+      "len": 45
+    },
+    {
+      "id": "pcb",
+      "owner": "c",
+      "held": "b",
+      "halfWidth": 0.12,
+      "attach": 2.0944,
+      "len": 45
+    },
+    {
+      "id": "pdc",
+      "owner": "d",
+      "held": "c",
+      "halfWidth": 0.12,
+      "attach": 4.1888,
+      "len": 45
+    },
+    {
+      "id": "ped",
+      "owner": "e",
+      "held": "d",
+      "halfWidth": 0.12,
+      "attach": 2.0944,
+      "len": 45
+    },
+    {
+      "id": "pfe",
+      "owner": "f",
+      "held": "e",
+      "halfWidth": 0.12,
+      "attach": 3.1416,
+      "len": 45
+    }
+  ],
+  "meta": {
+    "difficulty": 9.2,
+    "solution": [
+      {
+        "ring": "b",
+        "gapAngle": 5.236
+      },
+      {
+        "ring": "b",
+        "gapAngle": 2.0944
+      },
+      {
+        "ring": "c",
+        "gapAngle": 1.0472
+      },
+      {
+        "ring": "d",
+        "gapAngle": 2.0944
+      },
+      {
+        "ring": "e",
+        "gapAngle": 1.0472
+      }
+    ]
+  }
+}

@@ -17,7 +17,7 @@ npm run preview    # serve dist/ locally
 ```powershell
 npm run lint:levels               # lint + solve every shipped level (exit 1 on errors)
 npm run solve -- src/levels/level-012.json   # shortest solution of one level
-npm run gen:levels                # rebuild the 30 shipped levels (seeded, takes ~3 min)
+npm run gen:levels                # rebuild the 30 shipped levels (seeded, takes about a minute)
 ```
 
 - Open any level directly: `http://localhost:5173/?level=12`.

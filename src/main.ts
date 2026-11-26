@@ -19,7 +19,7 @@ const platform = new LocalAdapter();
 platform.initialize().then(() => {
   const game = new Game(view, new Hud(document.querySelector<HTMLElement>('#ui')!), platform, LEVELS, new SaveManager());
   const asked = Number(new URLSearchParams(location.search).get('level'));
-  game.start(asked >= 1 && asked <= LEVELS.length ? asked - 1 : game.resumeIndex());
+  game.start(Number.isInteger(asked) && asked >= 1 && asked <= LEVELS.length ? asked - 1 : game.resumeIndex());
   view.start();
 });
 

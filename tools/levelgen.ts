@@ -1,38 +1,44 @@
 // Level generator and level-set builder (gameplan 10.2, 10.4). Dev only; run with
 //   npm run gen:levels
-// Writes src/levels/level-001.json ... level-030.json, deterministically (seeded).
+// Writes src/levels/level-NNN.json (and level-NNN-b.json board variants), deterministically.
 //
-// Boards use the reference style: rings sit apart on a hexagonal grid, and every pin is a stub
-// along the line between two neighbouring centres. Levels 1-8 are hand-designed specs, each
-// teaching one idea. Levels 9-30 are generated: random connected boards, random pin directions,
-// a few closed rings, kept only if lint and the solver pass, then picked by difficulty so the
-// curve rises. Every level records its shortest solution and difficulty in `meta`.
-import { mkdirSync, writeFileSync } from 'node:fs';
+// Boards use the reference style: rings sit apart and every pin is a stub along the line between
+// two centres. Levels 1-8 are hand-designed, one idea each. Levels 9-30 follow a sawtooth plan
+// (peaks, then smaller "breather" levels) across layout templates: compact cluster, chain, block,
+// flower, mirror-symmetric, and "nest" (a big ring with small rings pinned inside it). Links stay
+// sparse (about one pin per ring, at most 4 owned by one ring); difficulty comes from order and
+// setup moves (moves that free nothing yet). Each generated level ships two board variants of
+// similar difficulty. Every board records its shortest solution and difficulty in `meta`.
+import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { Engine } from '../src/engine/Engine.ts';
 import { lintLevel } from '../src/engine/lint.ts';
 import { solve } from '../src/engine/solver.ts';
-import { angDist, wrap } from '../src/engine/angles.ts';
+import { angDelta, angDist, wrap } from '../src/engine/angles.ts';
 import { GAP_HALF, PIN_HALF_WIDTH } from '../src/engine/config.ts';
 import type { LevelDef, PinDef, RingDef } from '../src/engine/types.ts';
 
-// ---- board geometry ----
-const R = 80;            // ring radius
-const TUBE = 12;         // tube radius
-const SPACING = 205;     // neighbour centre distance: rings 21 units apart, stubs 45 long
+// ---- geometry ----
+const R = 80;                 // normal ring radius
+const TUBE = 12;
+const STUB = 45;              // pin stub length between neighbours (rings 21 units apart)
+const SPACING = 2 * R + STUB; // neighbour centre distance on the hex grid
+const BIG_R = 240;            // the big ring in "nest" boards
+const BIG_TUBE = 14;
+const BIG_GAP = 0.5;          // a big ring's gap, in radians (the normal one would be a huge hole)
+const MAX_OWNED = 4;          // no ring owns more pins than this (reference hubs own at most 4)
 const PALETTE_KEYS = ['c1', 'c2', 'c3', 'c4', 'c5'];
 const HEX: [number, number][] = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]]; // axial neighbours
 
 type Cell = [q: number, r: number];
-export interface Spec {
-  title: string;
-  cells: Cell[];               // ring i sits at cells[i]; ids are letters a, b, c, ...
-  pins: [owner: number, held: number][];
-  closed?: number[];           // rings with no gap (may own pins, never be held)
-}
+interface RingSpec { x: number; y: number; r?: number; closed?: boolean; }
+export interface Spec { title: string; rings: RingSpec[]; pins: [owner: number, held: number][]; }
+interface Board { rings: RingSpec[]; edges: [number, number][]; } // positions + pairs that may share a pin
 
 const idOf = (i: number) => String.fromCharCode(97 + i);
-const xy = ([q, r]: Cell): [number, number] => [SPACING * (q + r / 2), SPACING * (r * Math.sqrt(3)) / 2];
-const neighbours = (a: Cell, b: Cell) => HEX.some(([dq, dr]) => a[0] + dq === b[0] && a[1] + dr === b[1]);
+const round = (x: number) => Math.round(x * 1e4) / 1e4;
+const hexXY = ([q, r]: Cell): [number, number] => [SPACING * (q + r / 2), SPACING * (r * Math.sqrt(3)) / 2];
+const isNeighbour = (a: Cell, b: Cell) => HEX.some(([dq, dr]) => a[0] + dq === b[0] && a[1] + dr === b[1]);
+const has = (cells: Cell[], c: Cell) => cells.some((d) => d[0] === c[0] && d[1] === c[1]);
 
 /** Small seeded PRNG (mulberry32), so the same command always produces the same levels. */
 function rng(seed: number) {
@@ -44,141 +50,275 @@ function rng(seed: number) {
   };
 }
 
-/** Turn a spec into a LevelDef: positions, colours, initial gaps facing away from pins and neighbours. */
-export function build(spec: Spec, id: string, rand = rng(1)): LevelDef {
-  const pos = spec.cells.map(xy);
-  const dirTo = (i: number, j: number) => Math.atan2(pos[j][1] - pos[i][1], pos[j][0] - pos[i][0]);
-
-  // Colours: greedy so that touching rings differ.
-  const color: string[] = [];
-  spec.cells.forEach((c, i) => {
-    const used = new Set(spec.cells.map((d, j) => (j < i && neighbours(c, d) ? color[j] : '')));
-    const order = PALETTE_KEYS.map((_, n) => PALETTE_KEYS[(n + i) % PALETTE_KEYS.length]); // rotate the start for variety
-    color[i] = order.find((k) => !used.has(k)) ?? order[0];
-  });
-
-  // Gap: of 24 directions, the one furthest from this ring's pins (and, less strongly, its neighbours).
-  const window = GAP_HALF - PIN_HALF_WIDTH;
-  const rings: RingDef[] = spec.cells.map((cell, i) => {
-    const closed = spec.closed?.includes(i) ?? false;
-    const pinDirs = spec.pins.filter(([o, h]) => o === i || h === i).map(([o, h]) => dirTo(i, o === i ? h : o));
-    const nearDirs = spec.cells.flatMap((c, j) => (j !== i && neighbours(cell, c) ? [dirTo(i, j)] : []));
-    let best = 0, bestScore = -Infinity;
-    for (let k = 0; k < 24 && !closed; k++) {
-      const a = (k * Math.PI) / 12;
-      const fromPins = Math.min(Math.PI, ...pinDirs.map((d) => angDist(a, d)));
-      const fromNear = Math.min(Math.PI, ...nearDirs.map((d) => angDist(a, d)));
-      const score = fromPins + 0.3 * fromNear + 0.05 * rand() - (fromPins <= window + 0.15 ? 10 : 0);
-      if (score > bestScore) [best, bestScore] = [a, score];
-    }
-    const [cx, cy] = pos[i];
-    return { id: idOf(i), cx: round(cx), cy: round(cy), r: R, tube: TUBE, gapHalf: closed ? null : GAP_HALF, gapAngle: round(wrap(best)), color: color[i] };
-  });
-
-  const pins: PinDef[] = spec.pins.map(([o, h]) => ({
-    id: `p${idOf(o)}${idOf(h)}`, owner: idOf(o), held: idOf(h), halfWidth: PIN_HALF_WIDTH,
-    attach: round(wrap(dirTo(o, h) - rings[o].gapAngle)),
-    len: SPACING - 2 * R,
-  }));
-  return { schema: 1, id, title: spec.title, rings, pins };
+/** Fisher-Yates with our seeded rand (a random sort comparator would depend on the JS engine). */
+function shuffle<T>(a: T[], rand: () => number) {
+  for (let k = a.length - 1; k > 0; k--) {
+    const j = Math.floor(rand() * (k + 1));
+    [a[k], a[j]] = [a[j], a[k]];
+  }
+  return a;
 }
 
-const round = (x: number) => Math.round(x * 1e4) / 1e4;
-
-export interface Rated { level: LevelDef; moves: number; explored: number; locked: number; difficulty: number; }
-
-/** Lint + solve; null if the level is not playable. Difficulty blends solution length, rings locked at the start, and search size. */
-export function rate(level: LevelDef): Rated | null {
-  const { errors, warnings } = lintLevel(level, { skipSolver: true }); // solved just below
-  if (errors.length || warnings.length) return null;
-  const { solution, explored } = solve(level);
-  if (!solution) return null;
-  const e = new Engine(level);
-  const locked = level.rings.filter((r) => !e.canRotate(r.id)).length;
-  const difficulty = round(solution.length + 0.5 * locked + 0.5 * Math.log2(explored + 1));
-  level.meta = { difficulty: +difficulty.toFixed(1), solution: solution.map((m) => ({ ring: m.ring, gapAngle: round(m.gapAngle) })) };
-  return { level, moves: solution.length, explored, locked, difficulty };
+/** A hex-grid board: ring per cell, pins allowed between grid neighbours. */
+function hexBoard(cells: Cell[]): Board {
+  const edges: [number, number][] = [];
+  cells.forEach((a, i) => cells.forEach((b, j) => j > i && isNeighbour(a, b) && edges.push([i, j])));
+  return { rings: cells.map((c) => ({ x: hexXY(c)[0], y: hexXY(c)[1] })), edges };
 }
 
-/** A random connected board of n rings with `closed` closed rings. */
-export function randomSpec(n: number, closed: number, extraEdges: number, rand: () => number, title: string): Spec {
-  const cells: Cell[] = [[0, 0]];
+/** Hand-written hex spec (tutorial levels). */
+const hex = (title: string, cells: Cell[], pins: [number, number][], closed: number[] = []): Spec =>
+  ({ title, rings: hexBoard(cells).rings.map((r, i) => ({ ...r, closed: closed.includes(i) })), pins });
+
+// ---- layout templates (each returns a connected board of about n rings) ----
+
+function grow(cells: Cell[], n: number, rand: () => number, ok: (c: Cell) => boolean = () => true) {
   while (cells.length < n) {
     const [q, r] = cells[Math.floor(rand() * cells.length)];
     const [dq, dr] = HEX[Math.floor(rand() * 6)];
     const c: Cell = [q + dq, r + dr];
-    const touching = cells.filter((d) => neighbours(c, d)).length;
-    if (!cells.some((d) => d[0] === c[0] && d[1] === c[1]) && rand() < 0.35 + 0.2 * touching) cells.push(c); // favour compact shapes
+    const touching = cells.filter((d) => isNeighbour(c, d)).length;
+    if (!has(cells, c) && ok(c) && rand() < 0.35 + 0.2 * touching) cells.push(c); // favour compact shapes
   }
-  const edges: [number, number][] = [];
-  for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) if (neighbours(cells[i], cells[j])) edges.push([i, j]);
+  return cells;
+}
 
-  // Spanning tree (every ring is pinned to something) plus a few extra pins.
+const TEMPLATES = {
+  cluster: (n: number, rand: () => number) => hexBoard(grow([[0, 0]], n, rand)),
+
+  chain(n: number, rand: () => number) {
+    for (;;) { // self-avoiding walk that prefers to keep its heading; restart if it boxes itself in
+      const cells: Cell[] = [[0, 0]];
+      let dir = Math.floor(rand() * 6);
+      while (cells.length < n) {
+        const gentle = shuffle([1, -1], rand); // mostly straight on, gentle turns, sharp turns only when boxed in
+        const turns = (rand() < 0.6 ? [0, ...gentle] : [...gentle, 0]).concat(shuffle([2, -2], rand)).map((t) => (dir + t + 6) % 6);
+        const [q, r] = cells[cells.length - 1];
+        const next = turns.find((d) => !has(cells, [q + HEX[d][0], r + HEX[d][1]]));
+        if (next === undefined) break;
+        dir = next;
+        cells.push([q + HEX[dir][0], r + HEX[dir][1]]);
+      }
+      if (cells.length === n) return hexBoard(cells);
+    }
+  },
+
+  block(n: number) { // rows of 2 or 3, stacked into a rectangle
+    const w = n <= 8 ? 2 : 3;
+    return hexBoard(Array.from({ length: n }, (_, i): Cell => [(i % w) - Math.floor(Math.floor(i / w) / 2), Math.floor(i / w)]));
+  },
+
+  flower: (n: number, rand: () => number) => hexBoard(grow([[0, 0] as Cell, ...HEX.map(([q, r]): Cell => [q, r])].slice(0, n), n, rand)),
+
+  symmetric(n: number, rand: () => number) { // grow the right half, mirror it across the vertical axis
+    const mirror = ([q, r]: Cell): Cell => [-q - r, r];
+    const cells: Cell[] = [[0, 0]];
+    while (cells.length < n) {
+      const [q, r] = cells[Math.floor(rand() * cells.length)];
+      const [dq, dr] = HEX[Math.floor(rand() * 6)];
+      const c: Cell = [q + dq, r + dr];
+      if (has(cells, c) || 2 * c[0] + c[1] < 0 || rand() > 0.5) continue; // right half only (x >= 0)
+      cells.push(c);
+      if (!has(cells, mirror(c))) cells.push(mirror(c));
+    }
+    return hexBoard(cells);
+  },
+
+  nest(n: number, rand: () => number): Board { // a big ring, 2-3 small rings inside it, spokes outside
+    const inner = n >= 8 ? 3 : 2;
+    const at = (d: number, a: number): RingSpec => ({ x: d * Math.cos(a), y: d * Math.sin(a) });
+    const rings: RingSpec[] = [{ x: 0, y: 0, r: BIG_R }];
+    for (let k = 0; k < inner; k++) rings.push(inner === 2 ? at(105, k * Math.PI) : at(120, Math.PI / 2 + (k * 2 * Math.PI) / 3));
+    const spokes = shuffle([270, 210, 330, 150, 30, 90], rand).slice(0, n - 1 - inner);
+    for (const deg of spokes) rings.push(at(BIG_R + R + STUB, (deg * Math.PI) / 180));
+    const edges: [number, number][] = [];
+    for (let i = 1; i < rings.length; i++) edges.push([0, i]);                              // every ring meets the big one
+    for (let i = 1; i <= inner; i++) for (let j = i + 1; j <= inner; j++) edges.push([i, j]); // inner rings meet each other
+    return { rings, edges };
+  },
+};
+type Shape = keyof typeof TEMPLATES;
+
+/** Pins along a board's edges: a spanning tree plus a few extras, random direction, a few closed rings. */
+function randomSpec(shape: Shape, n: number, closed: number, extra: number, rand: () => number, title: string): Spec | null {
+  const { rings, edges } = TEMPLATES[shape](n, rand);
   const inTree = new Set([0]);
   const chosen: [number, number][] = [];
-  while (inTree.size < n) {
+  while (inTree.size < rings.length) {
     const options = edges.filter(([a, b]) => inTree.has(a) !== inTree.has(b));
     const e = options[Math.floor(rand() * options.length)];
     chosen.push(e);
     inTree.add(e[0]).add(e[1]);
   }
-  for (const e of edges) if (!chosen.includes(e) && rand() < extraEdges) chosen.push(e);
+  for (const e of edges) if (!chosen.includes(e) && rand() < extra) chosen.push(e);
 
-  // Closed rings only own pins, so none of their neighbours on a pin may be closed too.
+  // Closed rings only own pins, so two closed rings may not share a pin.
   const closedSet = new Set<number>();
-  for (const i of [...Array(n).keys()].sort(() => rand() - 0.5)) {
+  for (const i of shuffle([...rings.keys()], rand)) {
     if (closedSet.size >= closed) break;
-    if (chosen.some(([a, b]) => (a === i && closedSet.has(b)) || (b === i && closedSet.has(a)))) continue;
-    closedSet.add(i);
+    if (!chosen.some(([a, b]) => (a === i && closedSet.has(b)) || (b === i && closedSet.has(a)))) closedSet.add(i);
   }
   const pins = chosen.map(([a, b]): [number, number] =>
     closedSet.has(a) ? [a, b] : closedSet.has(b) ? [b, a] : rand() < 0.5 ? [a, b] : [b, a]);
-  return { title, cells, pins, closed: [...closedSet] };
+  if (rings.some((_, i) => pins.filter(([o]) => o === i).length > MAX_OWNED)) return null;
+  return { title, rings: rings.map((r, i) => ({ ...r, closed: closedSet.has(i) })), pins };
+}
+
+// ---- spec -> LevelDef ----
+
+/** Where pin owner -> held touches the held ring, and the owner's stub (world angle, length). Rings may be side by side or nested. */
+function pinGeometry(o: RingSpec & { r: number }, h: RingSpec & { r: number }) {
+  const d = Math.hypot(h.x - o.x, h.y - o.y);
+  const toward = Math.atan2(h.y - o.y, h.x - o.x);
+  const [angle, len] =
+    d + o.r < h.r ? [toward + Math.PI, h.r - d - o.r]   // owner inside held: stub points out to the held tube
+    : d + h.r < o.r ? [toward, d + h.r - o.r]           // held inside owner: stub points inward (negative length)
+    : [toward, d - h.r - o.r];                          // side by side: stub reaches the held ring's near side
+  const end: [number, number] = [o.x + (o.r + len) * Math.cos(angle), o.y + (o.r + len) * Math.sin(angle)];
+  return { angle, len, end };
+}
+
+/** Turn a spec into a LevelDef: colours, sizes, and initial gaps facing away from pins and neighbours. */
+export function build(spec: Spec, id: string, rand = rng(1)): LevelDef {
+  const specs = spec.rings.map((s) => ({ ...s, r: s.r ?? R }));
+  const big = (i: number) => specs[i].r > 1.5 * R;
+  const near = (i: number, j: number) => {
+    const d = Math.hypot(specs[j].x - specs[i].x, specs[j].y - specs[i].y);
+    const gap = Math.min(Math.abs(d - specs[i].r - specs[j].r), Math.abs(Math.abs(specs[i].r - specs[j].r) - d)); // side by side, or nested
+    return i !== j && gap < STUB + 40;
+  };
+  const geo = spec.pins.map(([o, h]) => pinGeometry(specs[o], specs[h]));
+
+  // Colours: greedy so that neighbouring rings differ.
+  const color: string[] = [];
+  specs.forEach((_, i) => {
+    const used = new Set(specs.map((__, j) => (j < i && near(i, j) ? color[j] : '')));
+    const order = PALETTE_KEYS.map((_, n) => PALETTE_KEYS[(n + i) % PALETTE_KEYS.length]); // rotate the start for variety
+    color[i] = order.find((k) => !used.has(k)) ?? order[0];
+  });
+
+  // Gap: of 48 directions, the one furthest from this ring's pins (and, less strongly, its neighbours).
+  const rings: RingDef[] = specs.map((s, i) => {
+    const gapHalf = s.closed ? null : big(i) ? BIG_GAP : GAP_HALF;
+    const window = (gapHalf ?? 0) - PIN_HALF_WIDTH;
+    const pinDirs = spec.pins.flatMap(([o, h], k) => (o === i || h === i ? [Math.atan2(geo[k].end[1] - s.y, geo[k].end[0] - s.x)] : []));
+    const nearDirs = specs.flatMap((t, j) => (near(i, j) ? [Math.atan2(t.y - s.y, t.x - s.x)] : []));
+    let best = 0, bestScore = -Infinity;
+    for (let k = 0; k < 48 && gapHalf !== null; k++) {
+      const a = (k * Math.PI) / 24;
+      const fromPins = Math.min(Math.PI, ...pinDirs.map((d) => angDist(a, d)));
+      const fromNear = Math.min(Math.PI, ...nearDirs.map((d) => angDist(a, d)));
+      const score = fromPins + 0.3 * fromNear + 0.05 * rand() - (fromPins <= window + 0.15 ? 10 : 0);
+      if (score > bestScore) [best, bestScore] = [a, score];
+    }
+    return { id: idOf(i), cx: round(s.x), cy: round(s.y), r: s.r, tube: big(i) ? BIG_TUBE : TUBE, gapHalf, gapAngle: round(wrap(best)), color: color[i] };
+  });
+
+  const pins: PinDef[] = spec.pins.map(([o, h], k) => ({
+    id: `p${idOf(o)}${idOf(h)}`, owner: idOf(o), held: idOf(h), halfWidth: PIN_HALF_WIDTH,
+    attach: round(wrap(geo[k].angle - rings[o].gapAngle)), len: round(geo[k].len),
+  }));
+  return { schema: 1, id, title: spec.title, rings, pins };
+}
+
+// ---- rating ----
+
+export interface Rated { level: LevelDef; moves: number; setup: number; explored: number; locked: number; difficulty: number; }
+
+/**
+ * Lint + solve; null if not playable. Difficulty blends solution length, setup moves (moves that
+ * free nothing yet: the player must plan ahead), rings locked at the start, and search size.
+ */
+export function rate(level: LevelDef): Rated | null {
+  const { errors, warnings } = lintLevel(level, { skipSolver: true }); // solved just below
+  if (errors.length || warnings.length) return null;
+  const { solution, explored } = solve(level, 150_000);
+  if (!solution) return null;
+  const e = new Engine(level);
+  const locked = level.rings.filter((r) => !e.canRotate(r.id)).length;
+  const setup = solution.filter((m) => !e.rotateBy(m.ring, angDelta(e.state.gapAngle[m.ring], m.gapAngle)).events.length).length;
+  const difficulty = round(solution.length + 0.7 * setup + 0.5 * locked + 0.5 * Math.log2(explored + 1));
+  level.meta = { difficulty: +difficulty.toFixed(1), solution: solution.map((m) => ({ ring: m.ring, gapAngle: round(m.gapAngle) })) };
+  return { level, moves: solution.length, setup, explored, locked, difficulty };
 }
 
 // ---- the shipped set ----
 
 /** Levels 1-8: one new idea each. */
 const TUTORIAL: Spec[] = [
-  { title: 'First Turn', cells: [[0, 0], [1, 0]], pins: [[0, 1]] },                                   // turn the held ring
-  { title: 'First Links', cells: [[0, 0], [0, 1], [1, 1]], pins: [[1, 0], [2, 1]] },                  // a chain: order matters
-  { title: 'Two Hands', cells: [[-1, 0], [0, 0], [1, 0]], pins: [[1, 0], [1, 2]] },                   // a ring holding two waits for both
-  { title: 'Solid Ring', cells: [[0, 0], [1, 0], [1, 1]], pins: [[0, 1], [1, 2]], closed: [0] },      // a closed ring leaves when its pins clear
-  { title: 'Double Clear', cells: [[0, 0], [1, 0], [0, 1], [-1, 1]], pins: [[1, 0], [2, 0], [3, 2]] }, // one gap can clear two pins
-  { title: 'Two Ways', cells: [[-1, 0], [-2, 1], [0, 0], [1, 0], [1, 1]], pins: [[2, 0], [0, 1], [2, 3], [3, 4]], closed: [2] }, // two branches
-  { title: 'Hold Tight', cells: [[0, 0], [1, 0], [1, -1], [0, 1], [-1, 1]], pins: [[0, 1], [0, 3], [2, 1], [3, 4]] }, // an owner that is also held
-  { title: 'Crossroads', cells: [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, -1]], pins: [[0, 1], [0, 2], [3, 0], [4, 0], [5, 4]], closed: [3] },
+  hex('First Turn', [[0, 0], [1, 0]], [[0, 1]]),                                               // turn the held ring
+  hex('First Links', [[0, 0], [0, 1], [1, 1]], [[1, 0], [2, 1]]),                              // a chain: order matters
+  hex('Two Hands', [[-1, 0], [0, 0], [1, 0]], [[1, 0], [1, 2]]),                               // a ring holding two waits for both
+  hex('Solid Ring', [[0, 0], [1, 0], [1, 1]], [[0, 1], [1, 2]], [0]),                          // a closed ring leaves when its pins clear
+  hex('Double Clear', [[0, 0], [1, 0], [0, 1], [-1, 1]], [[1, 0], [2, 0], [3, 2]]),            // one gap can clear two pins
+  hex('Two Ways', [[-1, 0], [-2, 1], [0, 0], [1, 0], [1, 1]], [[2, 0], [0, 1], [2, 3], [3, 4]], [2]), // two branches
+  hex('Hold Tight', [[0, 0], [1, 0], [1, -1], [0, 1], [-1, 1]], [[0, 1], [0, 3], [2, 1], [3, 4]]),    // an owner that is also held
+  hex('Crossroads', [[0, 0], [1, 0], [-1, 0], [0, 1], [0, -1], [1, -1]], [[0, 1], [0, 2], [3, 0], [4, 0], [5, 4]], [3]),
 ];
 
-const TITLES = ['Tangle', 'Lantern', 'Keystone', 'Orbit', 'Weave', 'Clockwork', 'Hinge', 'Ripple', 'Compass', 'Lattice',
-  'Spindle', 'Anchor', 'Cascade', 'Meridian', 'Gearbox', 'Chain Mail', 'Pendulum', 'Labyrinth', 'Constellation',
-  'Knot Garden', 'Grand Orrery', 'Last Light'];
+/**
+ * Levels 9-30, a sawtooth: ring count climbs, then a breather after each peak. `pick` is where in the
+ * candidate pool (sorted by difficulty) to take the board: breathers easy, peaks hard.
+ */
+type Kind = 'breather' | 'normal' | 'peak';
+const PICK: Record<Kind, number> = { breather: 0.25, normal: 0.55, peak: 0.85 };
+const SLOTS: [title: string, n: number, shape: Shape, closed: number, kind: Kind][] = [
+  ['Tangle', 5, 'cluster', 0, 'normal'],
+  ['Lantern', 6, 'chain', 0, 'normal'],
+  ['Keystone', 7, 'flower', 1, 'normal'],
+  ['Orbit', 5, 'block', 0, 'breather'],
+  ['Weave', 7, 'symmetric', 1, 'normal'],
+  ['Clockwork', 8, 'cluster', 1, 'peak'],
+  ['Hinge', 6, 'nest', 0, 'breather'],          // the big-ring setpiece debuts on a small board
+  ['Ripple', 8, 'block', 1, 'normal'],
+  ['Compass', 9, 'symmetric', 1, 'normal'],
+  ['Lattice', 7, 'chain', 1, 'breather'],
+  ['Spindle', 9, 'flower', 2, 'normal'],
+  ['Anchor', 10, 'cluster', 2, 'peak'],
+  ['Cascade', 8, 'nest', 1, 'breather'],
+  ['Meridian', 10, 'block', 2, 'normal'],
+  ['Gearbox', 11, 'symmetric', 2, 'normal'],
+  ['Chain Mail', 8, 'cluster', 1, 'breather'],
+  ['Pendulum', 11, 'flower', 2, 'normal'],
+  ['Labyrinth', 12, 'chain', 2, 'peak'],
+  ['Constellation', 9, 'nest', 2, 'breather'],
+  ['Knot Garden', 12, 'symmetric', 2, 'normal'],
+  ['Grand Orrery', 13, 'cluster', 3, 'normal'],
+  ['Last Light', 14, 'block', 3, 'peak'],
+];
+const VARIANTS = 2;  // boards per generated level
+const POOL = 24;     // candidates rated per slot
 
-/** Generated slots: ring count, closed rings, extra-pin chance, and where in the candidate pool (by difficulty) to pick. */
-const SLOTS = TITLES.map((title, k) => {
-  const t = k / (TITLES.length - 1); // 0 .. 1 across levels 9-30
-  return { title, n: Math.round(5 + 7 * t), closed: Math.round(2.5 * t), extra: 0.15 + 0.25 * t, pick: 0.35 + 0.55 * t };
-});
-
-export function buildSet(): Rated[] {
-  const out: Rated[] = TUTORIAL.map((spec, i) => {
+/** Each entry: the boards of one level (tutorial levels have one, generated levels VARIANTS). */
+export function buildSet(): Rated[][] {
+  const out: Rated[][] = TUTORIAL.map((spec, i) => {
     const level = build(spec, `o-${String(i + 1).padStart(3, '0')}`);
     const rated = rate(level);
     if (!rated) throw new Error(`Tutorial level ${i + 1} (${spec.title}): ${JSON.stringify(lintLevel(level))}`);
-    return rated;
+    return [rated];
   });
-  SLOTS.forEach((slot, k) => {
+  SLOTS.forEach(([title, n, shape, closed, kind], k) => {
     const num = TUTORIAL.length + k + 1;
+    const extra = 0.05 + 0.1 * (k / SLOTS.length); // sparse: about one pin per ring
     const pool: Rated[] = [];
-    for (let seed = 1; pool.length < 30 && seed < 2000; seed++) {
+    for (let seed = 1; pool.length < POOL && seed < 4000; seed++) {
       const rand = rng(num * 10_000 + seed);
-      const level = build(randomSpec(slot.n, slot.closed, slot.extra, rand, slot.title), `o-${String(num).padStart(3, '0')}`, rand);
-      const rated = rate(level);
-      if (rated && rated.difficulty > out[out.length - 1].difficulty - 1) pool.push(rated);
+      const spec = randomSpec(shape, n, closed, extra, rand, title);
+      const rated = spec && rate(build(spec, `o-${String(num).padStart(3, '0')}`, rand));
+      if (rated) pool.push(rated);
     }
-    if (!pool.length) throw new Error(`No playable board for level ${num}`);
+    if (pool.length < VARIANTS) throw new Error(`Not enough playable boards for level ${num} (${shape}, ${n} rings)`);
     pool.sort((a, b) => a.difficulty - b.difficulty);
-    out.push(pool[Math.min(pool.length - 1, Math.floor(slot.pick * pool.length))]);
+    // Take boards next to the target in the pool (similar difficulty), skipping rotated or mirrored
+    // copies of a board already taken (same structure and same search size).
+    const sig = ({ level: l, moves, explored }: Rated) => JSON.stringify([moves, explored, l.rings.map((r) =>
+      [r.r, r.gapHalf === null, l.pins.filter((p) => p.owner === r.id).length, l.pins.filter((p) => p.held === r.id).length]).sort()]);
+    const target = Math.floor(PICK[kind] * pool.length);
+    const order = [...pool.keys()].sort((i, j) => Math.abs(i - target) - Math.abs(j - target));
+    const picked: Rated[] = [];
+    for (const i of order) if (picked.length < VARIANTS && !picked.some((r) => sig(r) === sig(pool[i]))) picked.push(pool[i]);
+    if (picked.length < VARIANTS) throw new Error(`Level ${num}: fewer than ${VARIANTS} distinct boards`);
+    out.push(picked);
   });
   return out;
 }
@@ -186,9 +326,10 @@ export function buildSet(): Rated[] {
 if (process.argv[1]?.endsWith('levelgen.ts')) {
   const set = buildSet();
   mkdirSync('src/levels', { recursive: true });
-  set.forEach(({ level, moves, explored, locked, difficulty }, i) => {
-    const file = `src/levels/level-${String(i + 1).padStart(3, '0')}.json`;
+  for (const f of readdirSync('src/levels')) if (/^level-.*\.json$/.test(f)) rmSync(`src/levels/${f}`); // drop stale variants
+  set.forEach((boards, i) => boards.forEach(({ level, moves, setup, explored, locked, difficulty }, v) => {
+    const file = `src/levels/level-${String(i + 1).padStart(3, '0')}${v ? `-${String.fromCharCode(97 + v)}` : ''}.json`;
     writeFileSync(file, JSON.stringify(level, null, 2) + '\n');
-    console.log(`${file}  ${level.title!.padEnd(14)} rings ${String(level.rings.length).padStart(2)}  moves ${String(moves).padStart(2)}  locked ${locked}  states ${String(explored).padStart(6)}  difficulty ${difficulty.toFixed(1)}`);
-  });
+    console.log(`${file.padEnd(28)} ${level.title!.padEnd(14)} rings ${String(level.rings.length).padStart(2)}  pins ${String(level.pins.length).padStart(2)}  moves ${String(moves).padStart(2)}  setup ${setup}  locked ${String(locked).padStart(2)}  states ${String(explored).padStart(6)}  difficulty ${difficulty.toFixed(1)}`);
+  }));
 }

@@ -5,17 +5,19 @@ import { LEVELS } from '../src/levels/registry';
 import { parseLevel } from '../src/levels/LevelLoader';
 import { SaveManager } from '../src/storage/SaveManager';
 
-test('registry: 30 levels in file order with unique ids', () => {
+test('registry: 30 levels in order; every board of a level shares its id; generated levels have variants', () => {
   expect(LEVELS.length).toBe(30);
-  expect(new Set(LEVELS.map((l) => l.id)).size).toBe(30);
-  expect(LEVELS.map((l) => l.id)).toEqual(LEVELS.map((_, i) => `o-${String(i + 1).padStart(3, '0')}`));
+  LEVELS.forEach((boards, i) => {
+    for (const b of boards) expect(b.id).toBe(`o-${String(i + 1).padStart(3, '0')}`);
+  });
+  expect(LEVELS.slice(8).every((boards) => boards.length >= 2)).toBe(true);
 });
 
 test('loader explains what is wrong', () => {
   expect(() => parseLevel(null, 'x.json')).toThrow('x.json: not an object');
   expect(() => parseLevel({ schema: 2 })).toThrow('unsupported schema 2');
-  expect(() => parseLevel({ ...LEVELS[0], rings: [{ id: 'a' }] })).toThrow('ring 0 is malformed');
-  expect(parseLevel(structuredClone(LEVELS[0]))).toEqual(LEVELS[0]);
+  expect(() => parseLevel({ ...LEVELS[0][0], rings: [{ id: 'a' }] })).toThrow('ring 0 is malformed');
+  expect(parseLevel(structuredClone(LEVELS[0][0]))).toEqual(LEVELS[0][0]);
 });
 
 /** In-memory stand-in for localStorage. */

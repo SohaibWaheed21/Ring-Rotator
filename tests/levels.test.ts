@@ -7,6 +7,7 @@ import { angDelta } from '../src/engine/angles';
 import { Score } from '../src/game/Score';
 import type { LevelDef } from '../src/engine/types';
 import { turn } from './boards';
+import { LEVELS } from '../src/levels/registry';
 
 const levels = Object.entries(import.meta.glob<LevelDef>('../src/levels/*.json', { eager: true, import: 'default' }));
 
@@ -21,11 +22,19 @@ test.each(levels)('%s passes lint and its solution clears the board', (_, level)
   expect(e.isComplete()).toBe(true);
 });
 
-test('difficulty rises: the last ten levels are harder than the first ten, and none drops sharply', () => {
-  const d = levels.map(([, l]) => l.meta!.difficulty!);
+test('difficulty rises in a sawtooth: each block of five levels is harder on average than the last', () => {
+  const d = LEVELS.map((boards) => Math.max(...boards.map((b) => b.meta!.difficulty!)));
   const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
+  const blocks = [0, 5, 10, 15, 20, 25].map((i) => avg(d.slice(i, i + 5)));
+  blocks.forEach((b, i) => i && expect(b, `levels ${i * 5 + 1}-${i * 5 + 5}`).toBeGreaterThan(blocks[i - 1]));
   expect(avg(d.slice(-10))).toBeGreaterThan(avg(d.slice(0, 10)) * 2);
-  d.forEach((x, i) => i && expect(x, `level ${i + 1}`).toBeGreaterThan(d[i - 1] - 2.5));
+});
+
+test('board variants of a level have similar difficulty', () => {
+  for (const boards of LEVELS) {
+    const ds = boards.map((b) => b.meta!.difficulty!);
+    expect(Math.max(...ds) - Math.min(...ds), boards[0].id).toBeLessThan(4);
+  }
 });
 
 test('score: cascades pay more', () => {

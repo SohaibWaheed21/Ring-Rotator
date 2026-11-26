@@ -27,7 +27,7 @@ export class Game {
     private readonly view: SceneManager,
     private readonly hud: Hud,
     private readonly platform: PlatformAdapter,
-    private readonly levels: readonly LevelDef[],
+    private readonly levels: readonly (readonly LevelDef[])[], // per level: its board variants
     private readonly save: SaveManager,
   ) {
     this.fx = new Effects(view.scene);
@@ -36,20 +36,22 @@ export class Game {
       rotate: (id, delta) => this.rotate(id, delta),
       release: (id) => this.board?.highlight(id, false),
     });
-    hud.onRestart = () => this.start(this.index);
+    hud.onRestart = () => this.start(this.index, true);
     hud.onNext = () => this.start(Math.min(this.index + 1, levels.length - 1));
   }
 
   /** Where a returning player continues: the first level not yet completed. */
   resumeIndex() {
-    return this.save.resumeIndex(this.levels.map((l) => l.id));
+    return this.save.resumeIndex(this.levels.map((boards) => boards[0].id));
   }
 
-  start(index: number) {
+  /** Start level `index` on a randomly dealt board variant, or the same board again (`sameBoard`, used by restart). */
+  start(index: number, sameBoard = false) {
     this.run++;
     this.board?.dispose();
     this.index = index;
-    const level = (this.level = this.levels[index]);
+    const boards = this.levels[index];
+    const level = (this.level = sameBoard ? this.level : boards[Math.floor(Math.random() * boards.length)]);
     this.engine = new Engine(level);
     this.board = new BoardView(this.view.scene, this.engine, this.fx);
     this.score.reset();
