@@ -2,6 +2,8 @@
 // the level select grid and the level-complete overlay. Game calls its setters and listens through the on* callbacks.
 // Placeholder look (styles in ui.css); the final visual identity comes in M7.
 
+import type { Theme } from '../render/palette';
+
 const COUNT_UP_MS = 600;
 
 /** One tile in the level select. */
@@ -77,6 +79,16 @@ export class Hud {
     }));
     this.levels.hidden = false;
     grid.querySelector<HTMLButtonElement>('[aria-current]')?.focus();
+  }
+
+  /** Recolour the UI (CSS variables read by ui.css and the page background). */
+  setTheme(theme: Theme) {
+    const s = document.documentElement.style;
+    s.setProperty('--backdrop', theme.backdrop);
+    s.setProperty('--text', theme.text);
+    s.setProperty('--accent', theme.accent);
+    s.setProperty('--panel', theme.panel);
+    s.setProperty('--line', theme.line);
   }
 
   setLevel(title: string) {

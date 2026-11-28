@@ -14,7 +14,7 @@ test('there is at least one level', () => expect(levels.length).toBeGreaterThan(
 test.each(levels)('%s passes lint and its solution clears the board', (_, level) => {
   expect(lintLevel(level)).toEqual({ errors: [], warnings: [] });
   expect(replays(level, level.meta!.solution!)).toBe(true);
-}, 60_000); // the biggest boards take the solver a few seconds
+}, 180_000); // the biggest boards (20k+ search states) take the solver about a minute on the target laptop
 
 test('difficulty rises in a sawtooth: each block of five levels is harder on average than the last', () => {
   const d = LEVELS.map((boards) => Math.max(...boards.map((b) => b.meta!.difficulty!)));

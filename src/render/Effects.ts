@@ -7,7 +7,8 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { CreatePolyhedron } from '@babylonjs/core/Meshes/Builders/polyhedronBuilder';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { createMetal } from './Materials';
+import { createMaterial } from './Materials';
+import { PALETTE } from './palette';
 import { TAU } from '../engine/angles';
 
 interface Tween { elapsed: number; dur: number; step(k: number): void; done(): void; }
@@ -85,18 +86,19 @@ export class Effects {
   }
 
   private shardSet(color: string) {
-    let set = this.sets.get(color);
+    const key = PALETTE[color]; // by actual colour, so a theme change gets fresh shards
+    let set = this.sets.get(key);
     if (!set) {
       const mesh = CreatePolyhedron(`shards-${color}`, { type: 0, size: 1 }, this.scene); // tetrahedron
-      const mat = createMetal(this.scene, color);
-      mat.emissiveColor = mat.baseColor.scale(0.35); // tiny flat shards reflect little light; let them glow a bit
+      const mat = createMaterial(this.scene, color);
+      mat.emissiveColor = mat.diffuseColor.scale(0.8); // tiny flat shards catch little light; let them glow
       mesh.material = mat;
       mesh.alwaysSelectAsActiveMesh = true; // shards fly anywhere; skip bounding-box culling
       const buf = new Float32Array(MAX_SHARDS * 16);
       mesh.thinInstanceSetBuffer('matrix', buf, 16, false);
       mesh.setEnabled(false);
       set = { mesh, buf, list: [] };
-      this.sets.set(color, set);
+      this.sets.set(key, set);
     }
     return set;
   }

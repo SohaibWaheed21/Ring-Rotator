@@ -4,7 +4,6 @@
 import './ui/ui.css';
 import { GAME_TITLE } from './config';
 import { SceneManager } from './render/SceneManager';
-import { createEnvironment } from './render/Materials';
 import { Hud } from './ui/Hud';
 import { LocalAdapter } from './platform/LocalAdapter';
 import { Game } from './game/Game';
@@ -13,7 +12,6 @@ import { SaveManager } from './storage/SaveManager';
 
 document.title = GAME_TITLE;
 const view = new SceneManager(document.querySelector<HTMLCanvasElement>('#game')!);
-createEnvironment(view.scene);
 
 const platform = new LocalAdapter();
 platform.initialize().then(() => {

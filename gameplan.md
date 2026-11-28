@@ -95,7 +95,7 @@ npm install -D vitest
 ### 4.1 A note on 2D vs 3D (decision gate at Milestone 2)
 From the reference screenshots and recording, the reference game plays on a **single flat plane with a fixed front-on camera**; rings rotate about the axis pointing at the viewer. So:
 - The **engine is 2D geometry** (angles and distances in a plane).
-- The **renderer** uses Babylon.js with an **orthographic camera** and 3D-looking metallic rings (this keeps the developer's chosen "3D metallic" look).
+- The **renderer** uses Babylon.js with an **orthographic camera**. The look was 3D metallic rings until M7; on 2026-11-28 the developer switched to a bright, outlined "toy plastic" look for kids (see docs/ui-plan.md).
 - Because engine and renderer are separate (Section 5), the renderer can be swapped for Canvas2D/PixiJS if Babylon proves too heavy. **Gate:** at the end of Milestone 2, report the production bundle size (gzipped) and the frame rate of the Milestone 1 scene on the target laptop. Suggested self-imposed targets: under about 2 MB gzipped JS and a steady 60 fps at 1280x720. If either is badly missed, stop and present options.
 
 ---

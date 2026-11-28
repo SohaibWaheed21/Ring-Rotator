@@ -1,61 +1,84 @@
-/* HUD and overlay styles, drawn over the canvas. Placeholder look; final identity in M7. */
+/* HUD and overlay styles, drawn over the canvas. Colours come from the level's theme:
+   Hud.setTheme sets --backdrop, --text, --accent, --panel and --line (src/render/palette.ts).
+   Look: chunky, rounded and friendly (a kids' game, docs/ui-plan.md). */
+:root { --text: #23264a; --accent: #ff4f8b; --panel: #ffffff; --line: #23264a; }
+
 #ui {
   position: fixed;
   inset: 0;
   pointer-events: none; /* let drags reach the canvas; buttons opt back in */
-  font: 600 18px/1.2 system-ui, sans-serif;
-  color: #e6eef0;
+  font: 800 18px/1.2 ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS', system-ui, sans-serif;
+  color: var(--text);
   user-select: none;
 }
 
 .hud {
   display: flex;
   align-items: center;
-  gap: 16px;
+  gap: 12px;
   padding: 12px 16px;
 }
-.hud .level { opacity: 0.7; }
-.hud .score { margin-left: auto; font-variant-numeric: tabular-nums; }
+.hud .level, .hud .score {
+  background: var(--panel);
+  border: 2.5px solid var(--line);
+  border-radius: 999px;
+  padding: 6px 14px;
+}
+.hud .score { margin-left: auto; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: center; }
 
 button {
   pointer-events: auto;
   font: inherit;
   color: inherit;
-  background: #ffffff1a;
-  border: 1px solid #ffffff33;
-  border-radius: 10px;
-  padding: 8px 14px;
+  background: var(--panel);
+  border: 2.5px solid var(--line);
+  border-radius: 14px;
+  box-shadow: 0 4px 0 var(--line);
+  padding: 8px 16px;
   cursor: pointer;
+  transition: transform 0.08s, box-shadow 0.08s;
 }
-button:hover { background: #ffffff2e; }
+button:hover { transform: translateY(-1px); box-shadow: 0 5px 0 var(--line); }
+button:active { transform: translateY(3px); box-shadow: 0 1px 0 var(--line); }
+button:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+button[hidden] { display: none; }
 
 .overlay {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
-  background: #050c0fa0;
+  background: color-mix(in srgb, var(--panel) 45%, transparent);
+  backdrop-filter: blur(3px);
   pointer-events: auto;
-  animation: fade-in 0.3s ease-out;
+  animation: fade-in 0.25s ease-out;
 }
 .overlay[hidden] { display: none; }
-.panel { text-align: center; }
+.panel {
+  text-align: center;
+  background: var(--panel);
+  border: 3px solid var(--line);
+  border-radius: 28px;
+  box-shadow: 0 8px 0 var(--line);
+  padding: 24px 28px;
+  animation: pop-in 0.3s cubic-bezier(0.3, 1.6, 0.6, 1);
+}
 .panel h2 { margin: 0 0 8px; font-size: 32px; }
 .panel p { margin: 0 0 20px; opacity: 0.8; }
-.panel button + button { margin-left: 8px; }
-button[hidden] { display: none; }
+.panel button + button { margin-left: 10px; }
+.panel .next { background: var(--accent); color: #fff; }
 
 .grid {
   display: grid;
   grid-template-columns: repeat(6, 52px);
-  gap: 8px;
-  margin: 8px 0 20px;
+  gap: 10px;
+  margin: 12px 0 22px;
 }
-.panel .grid button { padding: 12px 0; margin: 0; }
-.grid button.done { background: #3fae8a40; border-color: #3fae8a; }
-.grid button[aria-current] { outline: 2px solid #e6eef0; }
-.grid button:disabled { opacity: 0.3; cursor: default; }
-.grid button:disabled:hover { background: #ffffff1a; }
-@media (max-width: 420px) { .grid { grid-template-columns: repeat(5, 48px); } }
+.panel .grid button { padding: 10px 0; margin: 0; }
+.grid button.done { background: var(--accent); color: #fff; }
+.grid button[aria-current] { outline: 3px solid var(--accent); outline-offset: 3px; }
+.grid button:disabled { opacity: 0.35; cursor: default; transform: none; box-shadow: 0 4px 0 var(--line); }
+@media (max-width: 420px) { .grid { grid-template-columns: repeat(5, 46px); } }
 
 @keyframes fade-in { from { opacity: 0; } }
+@keyframes pop-in { from { transform: scale(0.85); opacity: 0; } }

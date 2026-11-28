@@ -27,7 +27,7 @@ export class SceneManager {
     this.engine.setHardwareScalingLevel(1 / Math.min(devicePixelRatio, DPR_CAP));
 
     this.scene = new Scene(this.engine);
-    this.scene.clearColor = new Color4(0.055, 0.1, 0.12, 1);
+    this.scene.clearColor = new Color4(0, 0, 0, 0); // transparent: the theme's CSS backdrop shows through
     this.scene.detachControl(); // we handle pointers ourselves; skip Babylon's per-move picking
 
     // Orthographic camera: no perspective, so a ring looks the same anywhere on screen
@@ -36,9 +36,9 @@ export class SceneManager {
     this.camera.setTarget(Vector3.Zero());
     this.camera.mode = Camera.ORTHOGRAPHIC_CAMERA;
 
-    // One key light from the upper left, in front of the board, for a crisp glint.
-    // The soft overall lighting comes from the environment texture (Materials.ts).
-    new DirectionalLight('key', new Vector3(0.5, -0.6, 1), this.scene).intensity = 1.5;
+    // One key light from the upper left, in front of the board: shades the tubes round and
+    // gives each piece a soft highlight. The rest of the colour is self-lit (Materials.ts).
+    new DirectionalLight('key', new Vector3(0.5, -0.6, 1), this.scene).intensity = 0.7;
 
     addEventListener('resize', () => this.resize());
   }

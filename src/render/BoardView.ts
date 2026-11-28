@@ -6,16 +6,15 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Observer } from '@babylonjs/core/Misc/observable';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import type { PBRMetallicRoughnessMaterial } from '@babylonjs/core/Materials/PBR/pbrMetallicRoughnessMaterial';
-import { Color3 } from '@babylonjs/core/Maths/math.color';
+import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { contactAngle, type Engine } from '../engine/Engine';
 import { createRingMesh } from './RingMesh';
 import { createPinMesh, type Held } from './PinMesh';
 import { createBarMesh, createClampMesh } from './BarMesh';
-import { createMetal, sharedMetal } from './Materials';
+import { createMaterial, outline, setGrabbed, sharedMaterial } from './Materials';
 import { SHATTER_TIME, type Effects } from './Effects';
 
-interface RingView { mesh: Mesh; mat: PBRMetallicRoughnessMaterial; shakeAt: number; }
+interface RingView { mesh: Mesh; mat: StandardMaterial; shakeAt: number; }
 
 const SLIDE_TIME = 0.25;  // seconds
 const SLIDE_DIST = 0.7;   // fraction of the ring radius
@@ -36,29 +35,33 @@ export class BoardView {
   constructor(private readonly scene: Scene, private readonly engine: Engine, private readonly fx: Effects) {
     for (const def of engine.rings.values()) {
       const mesh = createRingMesh(def.id, def, scene);
-      const mat = createMetal(scene, def.color); // own material, so highlighting one ring leaves others alone
+      const mat = createMaterial(scene, def.color); // own material, so highlighting one ring leaves others alone
       mesh.material = mat;
+      outline(mesh);
       mesh.position.set(def.cx, def.cy, 0);
       this.rings.set(def.id, { mesh, mat, shakeAt: -Infinity });
     }
     for (const bar of engine.bars.values()) {
       const mesh = createBarMesh(bar, scene);
-      const mat = createMetal(scene, bar.color);
+      const mat = createMaterial(scene, bar.color);
       mesh.material = mat;
+      outline(mesh);
       this.bars.set(bar.id, { mesh, mat, shakeAt: -Infinity });
       const clamps = createClampMesh(bar, scene);
       if (clamps) {
-        clamps.material = sharedMetal(scene, 'clamp');
+        clamps.material = sharedMaterial(scene, 'clamp');
+        outline(clamps);
         this.fixtures.push(clamps);
       }
     }
-    const steel = sharedMetal(scene, 'pin');
+    const collar = sharedMaterial(scene, 'pin');
     for (const p of engine.pins) {
       const owner = engine.rings.get(p.owner)!;
       const ring = engine.rings.get(p.held);
       const bar = engine.bars.get(p.held);
       const held: Held = ring ? { tube: ring.tube, along: contactAngle(p, owner, ring) + Math.PI / 2 } : { tube: bar!.width, along: bar!.axis };
-      const node = createPinMesh(p, owner, held, scene, sharedMetal(scene, owner.color), steel);
+      const node = createPinMesh(p, owner, held, scene, sharedMaterial(scene, owner.color), collar);
+      for (const m of node.getChildMeshes()) if (m.name === 'collar') outline(m); // a stub's outline would poke through its owner's tube
       node.parent = this.rings.get(p.owner)!.mesh; // pins ride along with their owner
       this.pins.set(p.id, node);
     }
@@ -67,7 +70,7 @@ export class BoardView {
 
   highlight(id: string, on: boolean) {
     const r = this.rings.get(id) ?? this.bars.get(id);
-    if (r) r.mat.emissiveColor = on ? r.mat.baseColor.scale(0.15) : Color3.Black();
+    if (r) setGrabbed(r.mat, on);
   }
 
   /** Wiggle a ring that refused to turn (ignored if it is already wiggling). */

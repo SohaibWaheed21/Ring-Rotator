@@ -9,7 +9,7 @@ Every block of ten levels has its own theme, and the UI makes the theme visible.
 
 | Levels | Theme | Status |
 |---|---|---|
-| 1-10 | **Brand**: simple, our own brand colours and look | first; colours chosen in M7 |
+| 1-10 | **Brand**: bright toy colours on a soft sky with polka dots | built (M7) |
 | 11-20 | Forest (example) | planned |
 | 21-30 | Ice (example) | planned |
 | 31+ | more themes, one per ten levels | later |
@@ -32,6 +32,14 @@ Theme names beyond Brand are examples, not final (?).
   and pins must stay visible.
 - Originality: no art, colours or layouts from the reference game (gameplan 7.5, 9.3).
 
+### The look (decided 2026-11-28)
+A kids' game, so bright and friendly instead of the earlier 3D metal: glossy "toy plastic"
+pieces (bright colour, soft highlight from one light, round shading) with a dark outline around
+rings, rods, clamps and pin collars, inspired by flat picture-book diagrams. Chunky UI: white
+rounded buttons and cards with a navy border and a solid drop shadow, rounded bold font.
+Brand backdrop: sky blue to mint gradient with white polka dots (not the reference game's
+beige paper; its exact colours are not used). Every theme keeps this look and changes the colours.
+
 ## 2. How the UI shows the theme
 - **Level select** is grouped into chapters of ten. Each chapter shows its theme name and a
   small preview (colour swatch or mini backdrop). Locked chapters show their theme greyed out
@@ -53,13 +61,13 @@ Theme names beyond Brand are examples, not final (?).
 - The level editor can preview a level in any theme.
 
 ## 4. Order of work (M7)
-1. Brand theme: two or three mockups of brand colours and backdrop; the developer picks one.
-2. Theme plumbing (`THEMES`, palette per theme, CSS variables) using Brand only.
+1. Brand theme and the toy look (done).
+2. Theme plumbing: `THEMES`, palette per theme, CSS variables (done).
 3. Main menu, chaptered level select, settings, level-complete screen, all themed.
 4. Forest, then Ice, each as one new `THEMES` entry plus its backdrop art.
 
 ## 5. Open decisions
-- Brand colours and the game's final name (M7 mockups).
+- The game's final name.
 - Names and art for themes after Brand.
 - Whether new mechanics should debut with a new theme (stop rods currently debut at level 12,
   the second theme) (?).

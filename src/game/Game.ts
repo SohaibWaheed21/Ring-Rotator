@@ -12,6 +12,7 @@ import type { PlatformAdapter } from '../platform/PlatformAdapter';
 import type { SaveManager } from '../storage/SaveManager';
 import { Score } from './Score';
 import { UNLOCK_ALL } from '../config';
+import { themeFor, useTheme } from '../render/palette';
 
 const VIEW_MARGIN = 1.2; // room around the board for the HUD and departing rings
 
@@ -70,6 +71,9 @@ export class Game {
     this.index = index;
     const boards = this.levels[index];
     const level = (this.level = sameBoard ? this.level : boards[Math.floor(Math.random() * boards.length)]);
+    const theme = themeFor(index);
+    useTheme(theme); // before the board is built: its materials read the palette
+    this.hud.setTheme(theme);
     this.engine = new Engine(level);
     this.board = new BoardView(this.view.scene, this.engine, this.fx);
     this.score.reset();
