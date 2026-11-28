@@ -1,15 +1,19 @@
-// SaveManager: player progress in localStorage (gameplan 9.5). Every access is wrapped in
+// SaveManager: player progress and settings in localStorage (gameplan 9.5). Every access is wrapped in
 // try/catch because storage can be missing or blocked (private mode, portal iframes); the game
 // then still works, it just forgets progress on reload. Game asks it what to play and reports wins.
 
 const KEY = 'ringloop.save';
 
+export interface Settings { sound: boolean; music: boolean; vibration: boolean; }
+
 export interface SaveData {
   version: 1;
   completed: string[];           // level ids finished at least once
   best: Record<string, number>;  // best score per level id
+  settings?: Partial<Settings>;  // optional: saves from before settings existed have none
 }
 
+const DEFAULT_SETTINGS: Settings = { sound: true, music: true, vibration: true };
 const empty = (): SaveData => ({ version: 1, completed: [], best: {} });
 
 export class SaveManager {
@@ -36,6 +40,21 @@ export class SaveManager {
   /** Level n is playable once the one before it is completed (level 0 always is). */
   isUnlocked(ids: readonly string[], n: number) {
     return n === 0 || this.isCompleted(ids[n - 1]);
+  }
+
+  get settings(): Settings {
+    return { ...DEFAULT_SETTINGS, ...this.data.settings };
+  }
+
+  setSetting(key: keyof Settings, on: boolean) {
+    this.data.settings = { ...this.data.settings, [key]: on };
+    this.write();
+  }
+
+  /** Forget all progress and best scores; settings stay. */
+  resetProgress() {
+    this.data = { ...empty(), settings: this.data.settings };
+    this.write();
   }
 
   complete(id: string, score: number) {

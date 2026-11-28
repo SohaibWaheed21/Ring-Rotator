@@ -41,6 +41,20 @@ test('progress: resume, unlock, best score, and it survives a reload', () => {
   expect(s.resumeIndex(ids)).toBe(2); // all done: stay on the last level
 });
 
+test('settings: default on, survive a reload, and a progress reset keeps them', () => {
+  const store = memory();
+  const s = new SaveManager(store);
+  expect(s.settings).toEqual({ sound: true, music: true, vibration: true });
+  s.setSetting('music', false);
+  s.complete('o-001', 300);
+  const reloaded = new SaveManager(store);
+  expect(reloaded.settings.music).toBe(false);
+  reloaded.resetProgress();
+  expect(reloaded.isCompleted('o-001')).toBe(false);
+  expect(reloaded.best('o-001')).toBe(0);
+  expect(new SaveManager(store).settings).toEqual({ sound: true, music: false, vibration: true });
+});
+
 test('progress: no storage, throwing storage, or corrupt data never break the game', () => {
   const throwing = { getItem: () => { throw new Error('blocked'); }, setItem: () => { throw new Error('full'); } };
   for (const storage of [null, throwing, { getItem: () => '{not json', setItem: () => {} }]) {

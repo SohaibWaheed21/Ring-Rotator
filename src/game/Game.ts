@@ -14,6 +14,7 @@ import { Score } from './Score';
 import { UNLOCK_ALL } from '../config';
 import { themeFor, useTheme } from '../render/palette';
 
+const BUZZ_GAP_MS = 250; // a locked ring reports on every drag step; buzz once, not continuously
 const VIEW_MARGIN = 1.2; // room around the board for the HUD and departing rings
 
 export class Game {
@@ -21,6 +22,7 @@ export class Game {
   private level!: LevelDef;
   private engine!: Engine;
   private board?: BoardView;
+  private lastBuzz = -Infinity;
   private run = 0; // bumped on every (re)start, so stale animations cannot finish an old run
   private readonly fx: Effects;
   private readonly score = new Score();
@@ -51,6 +53,12 @@ export class Game {
     hud.onSelect = (i) => this.start(i);
     hud.onPlay = () => { hud.hideMenu(); this.start(this.resumeIndex()); };
     hud.onHome = () => this.showMenu();
+    hud.onSettings = () => hud.showSettings(save.settings);
+    hud.onSetting = (key, on) => save.setSetting(key, on);
+    hud.onReset = () => {
+      save.resetProgress();
+      if (hud.menuOpen) this.showMenu(); // refresh "Continue" and the progress line
+    };
     hud.onLevels = () => {
       const ids = levels.map((boards) => boards[0].id);
       hud.showLevels(levels.map((boards, i) => ({
@@ -98,10 +106,11 @@ export class Game {
   private async apply(id: string, res: MoveResult) {
     const departed: string[] = [];
     for (const e of res.events) {
-      if (e.type === 'locked') this.board!.shake(id);
+      if (e.type === 'locked') { this.board!.shake(id); this.buzz(15); }
       if (e.type === 'departed') departed.push(e.id);
     }
     if (!departed.length) return;
+    this.buzz(40);
 
     this.hud.setScore(this.score.addMove(departed.length));
     const run = this.run;
@@ -114,6 +123,14 @@ export class Game {
       this.save.complete(this.level.id, this.score.total);
       this.hud.showComplete(this.score.total, best, this.index < this.levels.length - 1);
     }
+  }
+
+  /** A short vibration on phones, if the player allows it; at most one every BUZZ_GAP_MS. */
+  private buzz(ms: number) {
+    const now = performance.now();
+    if (!this.save.settings.vibration || now - this.lastBuzz < BUZZ_GAP_MS) return;
+    this.lastBuzz = now;
+    navigator.vibrate?.(ms);
   }
 
   private fitView({ rings, bars = [] }: LevelDef) {

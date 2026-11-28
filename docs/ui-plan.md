@@ -63,7 +63,7 @@ beige paper; its exact colours are not used). Every theme keeps this look and ch
 ## 4. Order of work (M7)
 1. Brand theme and the toy look (done).
 2. Theme plumbing: `THEMES`, palette per theme, CSS variables (done).
-3. Main menu (done), chaptered level select (done), settings, level-complete screen, all themed.
+3. Main menu, chaptered level select, settings (sound and music saved for M8; vibration works) (all done); level-complete screen, all themed.
 4. Forest, then Ice, each as one new `THEMES` entry plus its backdrop art.
 
 ## 5. Open decisions

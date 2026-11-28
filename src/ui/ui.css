@@ -97,6 +97,34 @@ button[hidden] { display: none; }
 .swatch i { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--line); margin-right: -4px; }
 .chapter.locked { filter: grayscale(0.8); opacity: 0.6; }
 
+/* Settings: big on/off switches (a real checkbox underneath, so keyboards and screen readers work). */
+.switches { display: flex; flex-direction: column; gap: 12px; margin: 14px 0 22px; min-width: 260px; }
+.switch { display: flex; align-items: center; justify-content: space-between; gap: 24px; font-size: 20px; cursor: pointer; pointer-events: auto; }
+.switch input { position: absolute; opacity: 0; pointer-events: none; }
+.switch i {
+  position: relative;
+  width: 58px; height: 32px;
+  border: 2.5px solid var(--line);
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--line) 18%, var(--panel));
+  transition: background 0.15s;
+}
+.switch i::after {
+  content: '';
+  position: absolute; top: 2px; left: 2px;
+  width: 23px; height: 23px;
+  border: 2.5px solid var(--line);
+  border-radius: 50%;
+  background: var(--panel);
+  transition: transform 0.15s;
+}
+.switch input:checked + i { background: var(--accent); }
+.switch input:checked + i::after { transform: translateX(26px); }
+.switch input:focus-visible + i { outline: 3px solid var(--accent); outline-offset: 3px; }
+.panel .reset { display: block; margin: 0 auto 14px; font-size: 16px; }
+.panel .reset.armed { background: #e2463b; color: #fff; }
+.panel .done { margin-left: 0; background: var(--accent); color: #fff; }
+
 /* Main menu: the theme's backdrop, logo, title and big buttons. */
 .overlay.menu { background: var(--backdrop); backdrop-filter: none; }
 .title { display: flex; flex-direction: column; align-items: center; gap: 14px; animation: pop-in 0.4s cubic-bezier(0.3, 1.6, 0.6, 1); }

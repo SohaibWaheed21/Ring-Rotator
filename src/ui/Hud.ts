@@ -1,10 +1,12 @@
-// Hud: the HTML layer over the canvas. Main menu (title, play, levels), top bar (level select,
-// level name, score, restart), the level select (chapters of ten) and the level-complete overlay. Game calls
+// Hud: the HTML layer over the canvas. Main menu (title, play, levels, settings), top bar (level
+// select, level name, score, settings, restart), the settings panel, the level select (chapters of ten) and the level-complete overlay. Game calls
 // its setters and listens through the on* callbacks. Styles in ui.css, colours from the theme.
 import { CHAPTER, themeFor, type Theme } from '../render/palette';
 import { GAME_TITLE } from '../config';
+import type { Settings } from '../storage/SaveManager';
 
 const COUNT_UP_MS = 600;
+const CONFIRM_MS = 3000; // how long "Reset progress" waits for the second tap
 
 /** One tile in the level select. */
 export interface LevelTile { title: string; done: boolean; unlocked: boolean; }
@@ -16,6 +18,9 @@ export class Hud {
   onSelect = (_index: number) => {};
   onPlay = () => {};
   onHome = () => {};
+  onSetting = (_key: keyof Settings, _on: boolean) => {};
+  onReset = () => {};
+  onSettings = () => {};
 
   private readonly levelEl: HTMLElement;
   private readonly scoreEl: HTMLElement;
@@ -24,6 +29,7 @@ export class Hud {
   private readonly nextBtn: HTMLButtonElement;
   private readonly levels: HTMLElement;
   private readonly menu: HTMLElement;
+  private readonly settings: HTMLElement;
   private shown = 0;  // score currently displayed (counts up towards the target)
   private anim = 0;   // requestAnimationFrame id of the running count-up
 
@@ -40,6 +46,7 @@ export class Hud {
           <h1>${GAME_TITLE}</h1>
           <button class="play"></button>
           <button class="to-levels">Levels</button>
+          <button class="to-settings">Settings</button>
           <p class="progress"></p>
         </div>
       </div>
@@ -47,6 +54,7 @@ export class Hud {
         <button class="menu" aria-label="Level select">&#9776;</button>
         <span class="level"></span>
         <span class="score">0</span>
+        <button class="settings-btn" aria-label="Settings">&#9881;</button>
         <button class="restart" aria-label="Restart level">&#8635;</button>
       </div>
       <div class="overlay complete" hidden>
@@ -64,6 +72,17 @@ export class Hud {
           <button class="home">Home</button>
           <button class="close">Close</button>
         </div>
+      </div>
+      <div class="overlay settings" hidden>
+        <div class="panel">
+          <h2>Settings</h2>
+          <div class="switches">
+            ${(['sound', 'music', 'vibration'] as const).map((k) => `
+            <label class="switch"><span>${k[0].toUpperCase() + k.slice(1)}</span><input type="checkbox" role="switch" name="${k}"><i></i></label>`).join('')}
+          </div>
+          <button class="reset">Reset progress</button>
+          <button class="done">Done</button>
+        </div>
       </div>`;
     const $ = (sel: string) => root.querySelector<HTMLElement>(sel)!;
     this.levelEl = $('.level');
@@ -80,9 +99,44 @@ export class Hud {
     $('.to-levels').onclick = () => this.onLevels();
     $('.play').onclick = () => this.onPlay();
     $('.home').onclick = () => { this.levels.hidden = true; this.onHome(); };
+    this.settings = $('.settings');
+    const closeSettings = () => (this.settings.hidden = true);
+    $('.to-settings').onclick = $('.settings-btn').onclick = () => this.onSettings();
+    $('.done').onclick = closeSettings;
+    this.settings.onclick = (e) => { if (e.target === this.settings) closeSettings(); };
+    this.settings.onkeydown = (e) => { if (e.key === 'Escape') closeSettings(); };
+    for (const box of this.settings.querySelectorAll<HTMLInputElement>('input')) {
+      box.onchange = () => this.onSetting(box.name as keyof Settings, box.checked);
+    }
+    // Two taps to reset: the first arms the button for a few seconds (no confirm(): portals may block it).
+    const reset = $('.reset') as HTMLButtonElement;
+    let armed = 0;
+    reset.onclick = () => {
+      if (armed) {
+        clearTimeout(armed);
+        armed = 0;
+        reset.textContent = 'Progress reset';
+        this.onReset();
+        return;
+      }
+      reset.textContent = 'Tap again to reset';
+      reset.classList.add('armed');
+      armed = window.setTimeout(() => { armed = 0; reset.textContent = 'Reset progress'; reset.classList.remove('armed'); }, CONFIRM_MS);
+    };
+    this.settingsReset = () => { clearTimeout(armed); armed = 0; reset.textContent = 'Reset progress'; reset.classList.remove('armed'); };
     $('.close').onclick = () => (this.levels.hidden = true);
     this.levels.onclick = (e) => { if (e.target === this.levels) this.levels.hidden = true; }; // click outside the panel
     this.levels.onkeydown = (e) => { if (e.key === 'Escape') this.levels.hidden = true; };
+  }
+
+  private settingsReset = () => {}; // disarms the reset button (set in the constructor)
+
+  /** Open the settings panel showing the current values. */
+  showSettings(now: Settings) {
+    for (const box of this.settings.querySelectorAll<HTMLInputElement>('input')) box.checked = now[box.name as keyof Settings];
+    this.settingsReset();
+    this.settings.hidden = false;
+    this.settings.querySelector<HTMLButtonElement>('.done')!.focus();
   }
 
   /** Show the main menu. `play` labels the play button; `progress` is the line under it. */
