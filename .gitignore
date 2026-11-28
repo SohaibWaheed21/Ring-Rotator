@@ -1,5 +1,31 @@
-node_modules/
-dist/
 # Private reference material: never commit, never ship (gameplan 2.3, 7.5)
 reference/
 fixtures/reference/
+
+# Dependencies and build output
+node_modules/
+dist/
+.dist/
+*.tsbuildinfo
+.vite/
+coverage/
+
+# Python (tools/trace_reference.py)
+__pycache__/
+*.pyc
+.venv/
+
+# Logs and local environment
+*.log
+npm-debug.log*
+.env
+.env.*
+
+# Editor and OS clutter
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Claude Code local settings (personal, may hold paths)
+.claude/settings.local.json

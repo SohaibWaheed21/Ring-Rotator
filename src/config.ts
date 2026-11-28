@@ -7,3 +7,6 @@ export const DPR_CAP = 1.5;
 
 /** Extra grab distance around a ring's tube, in CSS pixels (fingers are fat). */
 export const TOUCH_SLOP_PX = 16;
+
+/** Dev builds open every level in the level select (testing); real builds unlock one by one. */
+export const UNLOCK_ALL = import.meta.env.DEV;

@@ -11,6 +11,7 @@ import type { Hud } from '../ui/Hud';
 import type { PlatformAdapter } from '../platform/PlatformAdapter';
 import type { SaveManager } from '../storage/SaveManager';
 import { Score } from './Score';
+import { UNLOCK_ALL } from '../config';
 
 const VIEW_MARGIN = 1.2; // room around the board for the HUD and departing rings
 
@@ -46,6 +47,15 @@ export class Game {
       }));
     hud.onRestart = () => this.start(this.index, true);
     hud.onNext = () => this.start(Math.min(this.index + 1, levels.length - 1));
+    hud.onSelect = (i) => this.start(i);
+    hud.onMenu = () => {
+      const ids = levels.map((boards) => boards[0].id);
+      hud.showLevels(levels.map((boards, i) => ({
+        title: boards[0].title ?? boards[0].id,
+        done: save.isCompleted(ids[i]),
+        unlocked: UNLOCK_ALL || save.isUnlocked(ids, i),
+      })), this.index);
+    };
   }
 
   /** Where a returning player continues: the first level not yet completed. */

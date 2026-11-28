@@ -45,4 +45,17 @@ button:hover { background: #ffffff2e; }
 .panel button + button { margin-left: 8px; }
 button[hidden] { display: none; }
 
+.grid {
+  display: grid;
+  grid-template-columns: repeat(6, 52px);
+  gap: 8px;
+  margin: 8px 0 20px;
+}
+.panel .grid button { padding: 12px 0; margin: 0; }
+.grid button.done { background: #3fae8a40; border-color: #3fae8a; }
+.grid button[aria-current] { outline: 2px solid #e6eef0; }
+.grid button:disabled { opacity: 0.3; cursor: default; }
+.grid button:disabled:hover { background: #ffffff1a; }
+@media (max-width: 420px) { .grid { grid-template-columns: repeat(5, 48px); } }
+
 @keyframes fade-in { from { opacity: 0; } }
