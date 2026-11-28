@@ -21,4 +21,4 @@ if (!solution) {
   process.exit(1);
 }
 console.log(`${level.title ?? level.id}: ${solution.length} moves, ${explored} states, ${ms} ms`);
-solution.forEach((m, i) => console.log(`${String(i + 1).padStart(3)}. ring ${m.ring} gap to ${Math.round((m.gapAngle * 180) / Math.PI + 360) % 360} deg`));
+solution.forEach((m, i) => console.log(`${String(i + 1).padStart(3)}. ` + ('bar' in m ? `slide bar ${m.bar} to ${m.offset.toFixed(0)}` : `ring ${m.ring} gap to ${Math.round((m.gapAngle * 180) / Math.PI + 360) % 360} deg`)));

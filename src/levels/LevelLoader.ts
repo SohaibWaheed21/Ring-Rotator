@@ -23,5 +23,11 @@ export function parseLevel(data: unknown, source = 'level'): LevelDef {
   l!.pins!.forEach((p, i) => {
     if (![p.id, p.owner, p.held].every(isStr) || ![p.attach, p.len, p.halfWidth].every(isNum)) fail(`pin ${i} is malformed`);
   });
+  const isPt = (v: unknown) => Array.isArray(v) && v.length === 2 && v.every(isNum);
+  if (l!.bars !== undefined && !Array.isArray(l!.bars)) fail('bars must be an array');
+  (l!.bars ?? []).forEach((b, i) => {
+    if (![b.id, b.color].every(isStr) || ![b.width, b.axis].every(isNum) || !Array.isArray(b.points) || b.points.length < 2 ||
+      !b.points.every(isPt) || !Array.isArray(b.clamps) || !b.clamps.every(isPt)) fail(`bar ${i} is malformed`);
+  });
   return l as LevelDef;
 }

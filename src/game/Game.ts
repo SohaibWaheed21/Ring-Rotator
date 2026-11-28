@@ -1,8 +1,8 @@
 // Game: the glue between layers (gameplan 5.3). Pointer drags arrive from
 // RotationController, go to engine.rotateBy(), and the returned events fan out to the
 // renderer (BoardView), Score, the HUD and the platform adapter. Nothing else connects layers.
-import { Engine } from '../engine/Engine';
-import type { LevelDef } from '../engine/types';
+import { Engine, distToBar } from '../engine/Engine';
+import type { LevelDef, MoveResult } from '../engine/types';
 import type { SceneManager } from '../render/SceneManager';
 import { BoardView } from '../render/BoardView';
 import { Effects } from '../render/Effects';
@@ -31,11 +31,19 @@ export class Game {
     private readonly save: SaveManager,
   ) {
     this.fx = new Effects(view.scene);
-    new RotationController(view.canvas, view, () => [...this.engine.state.present].map((id) => this.engine.rings.get(id)!), {
-      grab: (id) => this.board?.highlight(id, true),
-      rotate: (id, delta) => this.rotate(id, delta),
-      release: (id) => this.board?.highlight(id, false),
-    });
+    const e = () => this.engine;
+    new RotationController(view.canvas, view,
+      () => [...e().state.present].flatMap((id) => e().rings.get(id) ?? []),
+      {
+        grab: (id) => this.board?.highlight(id, true),
+        rotate: (id, delta) => this.apply(id, e().rotateBy(id, delta)),
+        slide: (id, delta) => this.apply(id, e().slideBy(id, delta)),
+        release: (id) => this.board?.highlight(id, false),
+      },
+      () => e().presentBars().map((id) => {
+        const bar = e().bars.get(id)!;
+        return { id, axis: bar.axis, width: bar.width, distance: (x: number, y: number) => distToBar(bar, e().state.offset[id], x, y) };
+      }));
     hud.onRestart = () => this.start(this.index, true);
     hud.onNext = () => this.start(Math.min(this.index + 1, levels.length - 1));
   }
@@ -62,8 +70,8 @@ export class Game {
     this.platform.gameplayStart();
   }
 
-  private async rotate(id: string, delta: number) {
-    const res = this.engine.rotateBy(id, delta);
+  /** Fan a move's events out to the board, score, HUD and save. */
+  private async apply(id: string, res: MoveResult) {
     const departed: string[] = [];
     for (const e of res.events) {
       if (e.type === 'locked') this.board!.shake(id);
@@ -75,6 +83,8 @@ export class Game {
     const run = this.run;
     await Promise.all(departed.map((d) => this.board!.depart(d)));
     if (run === this.run && this.engine.isComplete()) {
+      await Promise.all(this.engine.presentBars().map((b) => this.board!.depart(b))); // leftover bars shatter too
+      if (run !== this.run) return;
       this.platform.gameplayStop();
       const best = this.save.best(this.level.id);
       this.save.complete(this.level.id, this.score.total);
@@ -82,12 +92,10 @@ export class Game {
     }
   }
 
-  private fitView({ rings }: LevelDef) {
-    const ext = (r: (typeof rings)[number]) => r.r + r.tube;
-    const minX = Math.min(...rings.map((r) => r.cx - ext(r)));
-    const maxX = Math.max(...rings.map((r) => r.cx + ext(r)));
-    const minY = Math.min(...rings.map((r) => r.cy - ext(r)));
-    const maxY = Math.max(...rings.map((r) => r.cy + ext(r)));
+  private fitView({ rings, bars = [] }: LevelDef) {
+    const xs = [...rings.flatMap((r) => [r.cx - r.r - r.tube, r.cx + r.r + r.tube]), ...bars.flatMap((b) => b.points.map((p) => p[0]))];
+    const ys = [...rings.flatMap((r) => [r.cy - r.r - r.tube, r.cy + r.r + r.tube]), ...bars.flatMap((b) => b.points.map((p) => p[1]))];
+    const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
     this.view.fit((minX + maxX) / 2, (minY + maxY) / 2, (Math.max(maxX - minX, maxY - minY) / 2) * VIEW_MARGIN);
   }
 }

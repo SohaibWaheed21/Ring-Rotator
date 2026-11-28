@@ -1,11 +1,10 @@
 // Engine: the game rules (gameplan Section 6) as pure, deterministic TypeScript.
-// Game calls rotateBy() with pointer deltas; the returned events (locked, departed,
-// levelComplete) drive the renderer, audio and UI. The renderer may read `state`
-// and the query methods but must never change state. Same level + same moves =
-// same result, always.
+// Game calls rotateBy() / slideBy() with pointer deltas; the returned events (locked, departed,
+// levelComplete) drive the renderer, audio and UI. The renderer may read `state` and the query
+// methods but must never change state. Same level + same moves = same result, always.
 import { angDist, wrap } from './angles.ts';
 import { PIN_SLACK } from './config.ts';
-import type { EngineEvent, LevelDef, MoveResult, PinDef, RingDef, State } from './types.ts';
+import type { BarDef, EngineEvent, LevelDef, MoveResult, PinDef, RingDef, State } from './types.ts';
 
 /** World position of a pin's far end, with its owner's gap at `ownerAngle` (default: the owner's starting angle). */
 export function pinEnd(pin: PinDef, owner: RingDef, ownerAngle = owner.gapAngle): [number, number] {
@@ -20,46 +19,90 @@ export function contactAngle(pin: PinDef, owner: RingDef, held: RingDef, ownerAn
   return Math.atan2(y - held.cy, x - held.cx);
 }
 
+/** Distance from (x, y) to a bar's centre-line after it has slid `offset` along its track. */
+export function distToBar(bar: BarDef, offset: number, x: number, y: number) {
+  const ox = offset * Math.cos(bar.axis), oy = offset * Math.sin(bar.axis);
+  let best = Infinity;
+  for (let i = 1; i < bar.points.length; i++) {
+    const [ax, ay] = bar.points[i - 1], [bx, by] = bar.points[i];
+    const dx = bx - ax, dy = by - ay;
+    const t = Math.max(0, Math.min(1, ((x - ox - ax) * dx + (y - oy - ay) * dy) / (dx * dx + dy * dy || 1)));
+    best = Math.min(best, Math.hypot(x - ox - ax - t * dx, y - oy - ay - t * dy));
+  }
+  return best;
+}
+
+/** Points along a bar's centre-line, a few units apart (used for collision tests). */
+function samplesOf(bar: BarDef, spacing = 4): [number, number][] {
+  const out: [number, number][] = [bar.points[0]];
+  for (let i = 1; i < bar.points.length; i++) {
+    const [ax, ay] = bar.points[i - 1], [bx, by] = bar.points[i];
+    const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, by - ay) / spacing));
+    for (let k = 1; k <= n; k++) out.push([ax + ((bx - ax) * k) / n, ay + ((by - ay) * k) / n]);
+  }
+  return out;
+}
+
+/** Offsets [low, high] over which at least one clamp still holds the bar; beyond either end it is free. */
+export function holdRange(bar: BarDef): [number, number] {
+  const held = (o: number) => bar.clamps.some(([x, y]) => distToBar(bar, o, x, y) <= bar.width);
+  let lo = 0, hi = 0;
+  while (held(lo - 1) && lo > -5000) lo--;
+  while (held(hi + 1) && hi < 5000) hi++;
+  return [lo, hi];
+}
+
 export interface EngineOptions {
-  /** How far a pin's tip may drift off its held ring's tube, as a fraction of that tube's thickness (R4). */
+  /** How far a pin's tip may drift off what it straddles, as a fraction of that ring's tube (or bar's) thickness (R4). */
   slack?: number;
 }
 
-/** Owners turn in steps no larger than this, so a pin cannot jump through a tube. */
-const MAX_STEP = 0.02;
+const MAX_STEP = 0.02;  // owners and blocked rings turn in steps no larger than this (radians)...
+const BAR_STEP = 4;     // ...and bars slide in steps no larger than this (units), so nothing tunnels
 
 export class Engine {
   readonly state: State;
   readonly rings: ReadonlyMap<string, RingDef>;
+  readonly bars: ReadonlyMap<string, BarDef>;
   readonly pins: readonly PinDef[];
   private readonly slack: number;
-  private readonly radial0 = new Map<string, number>(); // each pin tip's starting offset from its held tube
+  private readonly radial0 = new Map<string, number>();                 // each pin tip's starting offset from what it holds
+  private readonly samples = new Map<string, [number, number][]>();     // bar id -> centre-line samples at offset 0
+  private readonly range = new Map<string, [number, number]>();         // bar id -> offsets where it is still clamped
 
-  /** Expects a level that passes lint (missing ring ids throw). */
+  /** Expects a level that passes lint (missing ids throw). */
   constructor(level: LevelDef, opts: EngineOptions = {}) {
     this.rings = new Map(level.rings.map((r) => [r.id, r]));
+    this.bars = new Map((level.bars ?? []).map((b) => [b.id, b]));
     this.pins = level.pins;
     this.slack = opts.slack ?? PIN_SLACK;
     this.state = {
       gapAngle: Object.fromEntries(level.rings.map((r) => [r.id, wrap(r.gapAngle)])),
-      present: new Set(this.rings.keys()),
+      offset: Object.fromEntries([...this.bars.keys()].map((id) => [id, 0])),
+      present: new Set([...this.rings.keys(), ...this.bars.keys()]),
       detached: new Set(),
     };
+    for (const b of this.bars.values()) {
+      this.samples.set(b.id, samplesOf(b));
+      this.range.set(b.id, holdRange(b));
+    }
     for (const p of level.pins) this.radial0.set(p.id, this.radial(p));
   }
 
-  /** Where the pin meets its held ring now (follows the owner's current angle). */
+  /** Where the pin meets its held ring now (follows the owner's current angle). Rings only. */
   contact(pin: PinDef) {
     return contactAngle(pin, this.ring(pin.owner), this.ring(pin.held), this.state.gapAngle[pin.owner]);
   }
 
-  /** R2: the held ring's gap covers the pin. A closed ring is never clear. */
+  /** R2: the held ring's gap covers the pin (a closed ring never does); for a bar, the bar has slid out from under it. */
   isClear(pin: PinDef) {
+    const bar = this.bars.get(pin.held);
+    if (bar) return this.radial(pin) > bar.width;
     const held = this.ring(pin.held);
     return held.gapHalf !== null && angDist(this.state.gapAngle[held.id], this.contact(pin)) <= held.gapHalf - pin.halfWidth;
   }
 
-  /** R3: both rings present and the pin not detached. */
+  /** R3: the owner and what it holds are present, and the pin is not detached. */
   isActive(pin: PinDef) {
     const s = this.state;
     return s.present.has(pin.owner) && s.present.has(pin.held) && !s.detached.has(pin.id);
@@ -75,99 +118,176 @@ export class Engine {
     return this.pins.every((p) => !(p.owner === id || p.held === id) || !this.isActive(p) || this.isClear(p));
   }
 
-  /** R8 */
+  /** R8: every ring is gone (leftover bars do not count). */
   isComplete() {
-    return this.state.present.size === 0;
+    return ![...this.state.present].some((id) => this.rings.has(id));
+  }
+
+  /** Bar ids that are still on the board. */
+  presentBars() {
+    return [...this.bars.keys()].filter((id) => this.state.present.has(id));
   }
 
   /** Independent copy of the current state (for search and undo). */
   snapshot(): State {
     const s = this.state;
-    return { gapAngle: { ...s.gapAngle }, present: new Set(s.present), detached: new Set(s.detached) };
+    return { gapAngle: { ...s.gapAngle }, offset: { ...s.offset }, present: new Set(s.present), detached: new Set(s.detached) };
   }
 
   /** Go back to a snapshot. */
   restore(snap: State) {
     Object.assign(this.state.gapAngle, snap.gapAngle);
+    Object.assign(this.state.offset, snap.offset);
     this.state.present = new Set(snap.present);
     this.state.detached = new Set(snap.detached);
   }
 
   /**
-   * R1/R4/R5/R6: turn a ring by `delta` (or as far as its engaged pins let it), then let free rings
-   * depart. A turn that is cut short reports `locked`; one that cannot move at all returns ok: false.
+   * R1/R4/R5/R6: turn a ring by `delta` (or as far as its engaged pins and any bars let it), then let
+   * free rings depart. A turn that is cut short reports `locked`; one that cannot move at all returns ok: false.
    */
   rotateBy(id: string, delta: number): MoveResult {
     const s = this.state;
-    if (!s.present.has(id)) return { ok: false, reason: 'gone', events: [] };
+    if (!s.present.has(id) || !this.rings.has(id)) return { ok: false, reason: 'gone', events: [] };
     const events: EngineEvent[] = [];
     let moved = 0;
     let left = delta;
     while (Math.abs(left) > 1e-12 && s.present.has(id)) {
-      // While the ring still has pins on other rings, turn in small steps; after that, the rest in one go.
+      // While pins or bars can stop the ring, turn in small steps; otherwise the rest in one go.
       const owned = this.pins.filter((p) => p.owner === id && this.isActive(p));
-      const want = owned.length ? Math.sign(left) * Math.min(MAX_STEP, Math.abs(left)) : left;
-      const done = this.turnWithin(id, want, owned);
+      const bars = this.barsNear(id);
+      const want = owned.length || bars.length ? Math.sign(left) * Math.min(MAX_STEP, Math.abs(left)) : left;
+      const done = this.within((t) => (s.gapAngle[id] = wrap(s.gapAngle[id] + t)), want, () =>
+        owned.every((p) => !this.isActive(p) || this.isClear(p) || this.drift(p) <= this.slackOf(p)) &&
+        bars.every((b) => !this.hits(id, b)));
       moved += done;
       left -= want;
       for (const p of owned) if (this.isActive(p) && this.drift(p) > this.slackOf(p)) s.detached.add(p.id); // R5: out through the gap
-      events.push(...this.resolveDepartures().map((d): EngineEvent => ({ type: 'departed', id: d })));
+      events.push(...this.departures());
       if (done !== want) {
         events.push({ type: 'locked', id });
         break;
       }
     }
-    events.push(...this.resolveDepartures().map((d): EngineEvent => ({ type: 'departed', id: d }))); // also after a zero move
+    return this.finish(id, delta, moved, events);
+  }
+
+  /** 6.3b: slide a bar along its track by `delta` (or until a ring tube is in the way). Pulled clear of its clamps, it departs. */
+  slideBy(id: string, delta: number): MoveResult {
+    const s = this.state;
+    const bar = this.bars.get(id);
+    if (!bar || !s.present.has(id)) return { ok: false, reason: 'gone', events: [] };
+    const [lo, hi] = this.range.get(id)!;
+    const events: EngineEvent[] = [];
+    let moved = 0;
+    let left = delta;
+    while (Math.abs(left) > 1e-9 && s.present.has(id)) {
+      const want = Math.sign(left) * Math.min(BAR_STEP, Math.abs(left));
+      const done = this.within((t) => (s.offset[id] += t), want, () =>
+        ![...this.rings.keys()].some((r) => s.present.has(r) && this.hits(r, id)));
+      moved += done;
+      left -= want;
+      if (s.offset[id] < lo || s.offset[id] > hi) {
+        s.present.delete(id);
+        events.push({ type: 'departed', id });
+      }
+      events.push(...this.departures()); // a ring whose pin hooked this bar may now be free
+      if (done !== want) {
+        events.push({ type: 'locked', id });
+        break;
+      }
+    }
+    return this.finish(id, delta, moved, events);
+  }
+
+  /** Apply `move(want)` if `ok()` afterwards holds; otherwise bisect for the largest amount that does. Returns the amount applied. */
+  private within(move: (t: number) => void, want: number, ok: () => boolean) {
+    move(want);
+    if (ok()) return want;
+    move(-want);
+    let lo = 0, hi = want;
+    for (let i = 0; i < 12; i++) {
+      const mid = (lo + hi) / 2;
+      move(mid);
+      if (ok()) lo = mid;
+      else hi = mid;
+      move(-mid);
+    }
+    move(lo);
+    return lo;
+  }
+
+  private finish(id: string, delta: number, moved: number, events: EngineEvent[]): MoveResult {
+    events.push(...this.departures()); // also after a zero move
     if (!moved && delta) return { ok: false, reason: 'locked', events: [{ type: 'locked', id }] };
     if (events.some((e) => e.type === 'departed') && this.isComplete()) events.push({ type: 'levelComplete' });
     return { ok: true, events };
   }
 
-  /** Turn by up to `want`, as far as every engaged owned pin can slide (each within its slack). Returns the amount turned. */
-  private turnWithin(id: string, want: number, owned: PinDef[]) {
-    const s = this.state;
-    const from = s.gapAngle[id];
-    const fits = (t: number) => {
-      s.gapAngle[id] = wrap(from + t);
-      return owned.every((p) => !this.isActive(p) || this.isClear(p) || this.drift(p) <= this.slackOf(p));
-    };
-    if (fits(want)) return want;
-    let lo = 0, hi = want; // bisect for the furthest allowed turn
-    for (let i = 0; i < 12; i++) {
-      const mid = (lo + hi) / 2;
-      if (fits(mid)) lo = mid;
-      else hi = mid;
+  /** Does bar `barId` overlap ring `ringId`'s tube (anywhere but its gap) right now? */
+  hits(ringId: string, barId: string) {
+    const r = this.ring(ringId);
+    const bar = this.bars.get(barId)!;
+    const o = this.state.offset[barId];
+    const ox = o * Math.cos(bar.axis), oy = o * Math.sin(bar.axis);
+    const band = r.tube + bar.width;
+    if (!this.reaches(r, bar, o, band)) return false;
+    const room = r.gapHalf === null ? -1 : r.gapHalf - band / r.r; // the bar's edges must clear the tube ends
+    const g = this.state.gapAngle[ringId];
+    for (const [x, y] of this.samples.get(barId)!) {
+      const px = x + ox - r.cx, py = y + oy - r.cy;
+      if (Math.abs(Math.hypot(px, py) - r.r) < band && (room < 0 || angDist(Math.atan2(py, px), g) > room)) return true;
     }
-    fits(lo);
-    return lo;
+    return false;
   }
 
-  /** Signed distance of the pin's tip from its held ring's tube centre-line. */
+  /** Cheap test first: can any part of the bar be within `band` of the ring's circle at all? */
+  private reaches(r: RingDef, bar: BarDef, o: number, band: number) {
+    const ox = o * Math.cos(bar.axis), oy = o * Math.sin(bar.axis);
+    const far = Math.max(...bar.points.map(([x, y]) => Math.hypot(x + ox - r.cx, y + oy - r.cy)));
+    return distToBar(bar, o, r.cx, r.cy) <= r.r + band && far >= r.r - band;
+  }
+
+  /** Present bars with some part inside this ring's tube band (they can stop it turning). */
+  private barsNear(ringId: string) {
+    const r = this.ring(ringId);
+    return this.presentBars().filter((b) => {
+      const bar = this.bars.get(b)!;
+      const o = this.state.offset[b];
+      if (!this.reaches(r, bar, o, r.tube + bar.width)) return false;
+      const ox = o * Math.cos(bar.axis), oy = o * Math.sin(bar.axis);
+      return this.samples.get(b)!.some(([x, y]) => Math.abs(Math.hypot(x + ox - r.cx, y + oy - r.cy) - r.r) < r.tube + bar.width);
+    });
+  }
+
+  /** Signed distance of the pin's tip from its held ring's tube centre-line (unsigned distance to a held bar). */
   private radial(pin: PinDef) {
-    const held = this.ring(pin.held);
     const [x, y] = pinEnd(pin, this.ring(pin.owner), this.state.gapAngle[pin.owner]);
+    const bar = this.bars.get(pin.held);
+    if (bar) return distToBar(bar, this.state.offset[bar.id], x, y);
+    const held = this.ring(pin.held);
     return Math.hypot(x - held.cx, y - held.cy) - held.r;
   }
 
-  /** How far the tip has moved off the held tube since the start (traced levels may not start exactly on it). */
+  /** How far the tip has moved off what it holds since the start (traced levels may not start exactly on it). */
   private drift(pin: PinDef) {
     return Math.abs(this.radial(pin) - this.radial0.get(pin.id)!);
   }
 
   private slackOf(pin: PinDef) {
-    return this.slack * this.ring(pin.held).tube;
+    return this.slack * (this.bars.get(pin.held)?.width ?? this.ring(pin.held).tube);
   }
 
   /** R6: depart every free ring, repeating until nothing changes (a departure can free others). */
-  private resolveDepartures() {
-    const order: string[] = [];
+  private departures(): EngineEvent[] {
+    const order: EngineEvent[] = [];
     let changed = true;
     while (changed) {
       changed = false;
       for (const id of [...this.state.present]) {
-        if (!this.isFree(id)) continue;
+        if (!this.rings.has(id) || !this.isFree(id)) continue;
         this.state.present.delete(id);
-        order.push(id);
+        order.push({ type: 'departed', id });
         changed = true;
       }
     }

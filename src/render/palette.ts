@@ -7,4 +7,6 @@ export const PALETTE: Record<string, string> = {
   c4: '#9b7bd8', // violet
   c5: '#7fbf4d', // lime
   pin: '#e4ebf0', // bright steel, for pins
+  clamp: '#39434b', // dark iron, for bar clamps
+  rod: '#7d868d', // grey, for stop rods and bars without a colour of their own
 };

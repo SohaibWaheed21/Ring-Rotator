@@ -20,7 +20,7 @@
       "r": 80,
       "tube": 12,
       "gapHalf": 0.91,
-      "gapAngle": 5.236,
+      "gapAngle": 4.7124,
       "color": "c2"
     },
     {
@@ -30,7 +30,7 @@
       "r": 80,
       "tube": 12,
       "gapHalf": 0.91,
-      "gapAngle": 3.1416,
+      "gapAngle": 0,
       "color": "c3"
     },
     {
@@ -40,7 +40,7 @@
       "r": 80,
       "tube": 12,
       "gapHalf": 0.91,
-      "gapAngle": 0,
+      "gapAngle": 3.1416,
       "color": "c4"
     },
     {
@@ -56,52 +56,84 @@
   ],
   "pins": [
     {
-      "id": "pca",
+      "id": "pac",
+      "owner": "a",
+      "held": "c",
+      "halfWidth": 0.12,
+      "attach": 3.1416,
+      "len": 45
+    },
+    {
+      "id": "pce",
       "owner": "c",
-      "held": "a",
+      "held": "e",
       "halfWidth": 0.12,
-      "attach": 1.0472,
+      "attach": 2.0944,
       "len": 45
     },
     {
-      "id": "pbc",
+      "id": "pcb",
+      "owner": "c",
+      "held": "b",
+      "halfWidth": 0.12,
+      "attach": 5.236,
+      "len": 45
+    },
+    {
+      "id": "pbd",
       "owner": "b",
-      "held": "c",
+      "held": "d",
       "halfWidth": 0.12,
-      "attach": 3.1416,
-      "len": 45
-    },
-    {
-      "id": "pec",
-      "owner": "e",
-      "held": "c",
-      "halfWidth": 0.12,
-      "attach": 3.1416,
-      "len": 45
-    },
-    {
-      "id": "pdc",
-      "owner": "d",
-      "held": "c",
-      "halfWidth": 0.12,
-      "attach": 3.1416,
+      "attach": 2.618,
       "len": 45
     }
   ],
+  "bars": [
+    {
+      "id": "S1",
+      "width": 6,
+      "axis": 0,
+      "color": "rod",
+      "points": [
+        [
+          70.5,
+          177.5352
+        ],
+        [
+          339.5,
+          177.5352
+        ]
+      ],
+      "clamps": [
+        [
+          205,
+          177.5352
+        ]
+      ]
+    }
+  ],
   "meta": {
-    "difficulty": 6.7,
+    "difficulty": 8.9,
     "solution": [
       {
-        "ring": "a",
-        "gapAngle": 1.0472
+        "ring": "d",
+        "gapAngle": 4.1888
       },
       {
-        "ring": "c",
+        "ring": "b",
         "gapAngle": 2.0944
       },
       {
+        "ring": "e",
+        "gapAngle": 5.236
+      },
+      {
+        "bar": "S1",
+        "offset": 144
+      },
+      {
         "ring": "c",
-        "gapAngle": 5.7596
+        "gapAngle": 4.1888
       }
     ]
   }

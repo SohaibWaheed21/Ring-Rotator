@@ -1,5 +1,5 @@
 // PinMesh: builds one pin as a stub from the owner's tube (in the owner's colour, so players
-// can see who holds whom) plus a steel collar wrapped around the held ring's tube. Built in
+// can see who holds whom) plus a steel collar wrapped around what it holds (a ring's tube or a bar). Built in
 // the owner's local frame (gap at angle 0) so BoardView can parent it to the owner's ring
 // mesh and it turns with the owner automatically.
 import type { Scene } from '@babylonjs/core/scene';
@@ -8,11 +8,13 @@ import { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { contactAngle } from '../engine/Engine';
 import type { PinDef, RingDef } from '../engine/types';
 
+/** What the collar wraps: its thickness and its direction (world angle) where the pin meets it. */
+export interface Held { tube: number; along: number; }
+
 /** Returns a node holding the stub and collar meshes (two draw calls). */
-export function createPinMesh(pin: PinDef, owner: RingDef, held: RingDef, scene: Scene, stubMat: Material, collarMat: Material) {
+export function createPinMesh(pin: PinDef, owner: RingDef, held: Held, scene: Scene, stubMat: Material, collarMat: Material) {
   const root = new TransformNode(pin.id, scene);
   const dir = new Vector3(Math.cos(pin.attach), Math.sin(pin.attach), 0);
 
@@ -26,10 +28,9 @@ export function createPinMesh(pin: PinDef, owner: RingDef, held: RingDef, scene:
     stub.parent = root;
   }
 
-  // Collar: a torus around the held tube. Its axis follows the held tube's direction there,
-  // which is perpendicular to the line from the held ring's centre (converted to owner-local).
+  // Collar: a torus around the held tube or bar, its axis along that direction (converted to owner-local).
   const thickness = held.tube * 0.7;
-  const along = contactAngle(pin, owner, held) + Math.PI / 2 - owner.gapAngle;
+  const along = held.along - owner.gapAngle;
   const collar = CreateTorus('collar', { diameter: 2 * held.tube + thickness, thickness, tessellation: 16 }, scene);
   collar.position = dir.scale(owner.r + pin.len);
   collar.rotation.z = along - Math.PI / 2; // a torus's axis is +y; turn it to point along the tube

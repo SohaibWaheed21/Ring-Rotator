@@ -2,9 +2,10 @@
 // reference fixtures), plus a drag simulator that turns a ring in small steps the way
 // a finger would, so departures happen mid-drag exactly as in the real game.
 import { Engine, contactAngle } from '../src/engine/Engine';
-import { angDelta, wrap } from '../src/engine/angles';
+import { wrap } from '../src/engine/angles';
 import { GAP_HALF, PIN_HALF_WIDTH } from '../src/engine/config';
-import type { LevelDef, PinDef, RingDef } from '../src/engine/types';
+import type { LevelDef, Move, PinDef, RingDef } from '../src/engine/types';
+import { playAll } from '../src/engine/replay';
 
 export const ring = (id: string, cx: number, cy: number, gapAngle: number, r = 100): RingDef =>
   ({ id, cx, cy, r, tube: 14, gapHalf: GAP_HALF, gapAngle, color: 'c1' });
@@ -41,12 +42,8 @@ export function turn(engine: Engine, id: string, target: number, dir: 1 | -1, st
   return departed.sort();
 }
 
-/** Replay moves as finger drags (shortest way round) and report whether the board clears. */
-export function replays(level: LevelDef, moves: { ring: string; gapAngle: number }[]) {
-  const e = new Engine(level);
-  for (const m of moves) turn(e, m.ring, m.gapAngle, angDelta(e.state.gapAngle[m.ring], m.gapAngle) >= 0 ? 1 : -1);
-  return e.isComplete();
-}
+/** Replay moves as finger drags and report whether the board clears. */
+export const replays = (level: LevelDef, moves: readonly Move[]) => playAll(new Engine(level), moves);
 
 // Boards follow the reference style: rings apart, joined only by pin stubs.
 // G1: two rings, ring 1 owns one pin hooking ring 2 (contact on ring 2 faces left).

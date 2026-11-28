@@ -16,8 +16,8 @@ test('duplicate ids', () => {
 });
 
 test('pin must join two existing, different rings', () => {
-  expect(errorsOf({ ...G1, pins: [{ ...G1.pins[0], held: 'nope' }] })).toMatch(/two existing rings/);
-  expect(errorsOf({ ...G1, pins: [{ ...G1.pins[0], held: '1' }] })).toMatch(/two existing rings/);
+  expect(errorsOf({ ...G1, pins: [{ ...G1.pins[0], held: 'nope' }] })).toMatch(/must be a ring and another ring or bar/);
+  expect(errorsOf({ ...G1, pins: [{ ...G1.pins[0], held: '1' }] })).toMatch(/must be a ring and another ring or bar/);
 });
 
 test('stub end must lie on the held tube', () => {

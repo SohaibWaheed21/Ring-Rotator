@@ -1,7 +1,7 @@
 // Dev-only level editor (gameplan 10.5), loaded by editor.html. Draws a level flat with
 // Canvas2D (no Babylon). Move rings, turn gaps, add and move pins over a diagram overlay, then
 // lint, solve, play-test with the real engine, and export JSON. The game never imports this.
-import { Engine } from '../../src/engine/Engine';
+import { Engine, distToBar } from '../../src/engine/Engine';
 import { lintLevel } from '../../src/engine/lint';
 import { solve } from '../../src/engine/solver';
 import { TAU, wrap } from '../../src/engine/angles';
@@ -114,12 +114,30 @@ function draw() {
     ctx.fillText(r.id, sx, sy + 5);
   }
 
+  // Bars (and stop rods): thick lines along their track, clamps as dark plates; play mode slides them.
+  for (const b of level.bars ?? []) {
+    if (play && !play.state.present.has(b.id)) continue;
+    const o = play ? play.state.offset[b.id] : 0;
+    const pts = b.points.map(([x, y]): [number, number] => [x + o * Math.cos(b.axis), y + o * Math.sin(b.axis)]);
+    ctx.lineCap = 'round';
+    for (let i = 1; i < pts.length; i++) line(pts[i - 1], pts[i], PALETTE[b.color] ?? '#888', 2 * b.width * z);
+    const nx = -Math.sin(b.axis), ny = Math.cos(b.axis), ax = Math.cos(b.axis), ay = Math.sin(b.axis), w = b.width;
+    ctx.lineCap = 'butt';
+    for (const [x, y] of b.clamps) for (const s of [1, -1]) {
+      const cx = x + s * nx * 1.6 * w, cy = y + s * ny * 1.6 * w;
+      line([cx - ax * 1.8 * w, cy - ay * 1.8 * w], [cx + ax * 1.8 * w, cy + ay * 1.8 * w], PALETTE.clamp, 0.9 * w * z);
+    }
+  }
+
   for (const p of level.pins) {
     if (play && !play.isActive(p)) continue;
     const { start, end } = pinGeom(p);
-    const held = ring(p.held);
-    const ux = end[0] - held.cx, uy = end[1] - held.cy, ul = Math.hypot(ux, uy) || 1;
-    const k = held.tube + 4;
+    const bar = level.bars?.find((b) => b.id === p.held);
+    const held = bar ? null : ring(p.held);
+    // The crossbar lies across what the pin holds: across a ring's tube, or across a bar.
+    const [ux, uy] = held ? [end[0] - held.cx, end[1] - held.cy] : [-Math.sin(bar!.axis), Math.cos(bar!.axis)];
+    const ul = Math.hypot(ux, uy) || 1;
+    const k = (held ? held.tube : bar!.width) + 4;
     ctx.lineCap = 'butt';
     line(start, end, PALETTE[ring(p.owner).color], ring(p.owner).tube * 0.8 * z);
     line([end[0] - (ux / ul) * k, end[1] - (uy / ul) * k], [end[0] + (ux / ul) * k, end[1] + (uy / ul) * k], '#fff', 3); // crossbar over the held tube
@@ -250,11 +268,16 @@ addEventListener('keydown', (e) => {
 
 // Play mode: the same RotationController the game uses, driving a real Engine.
 new RotationController(canvas, { toWorld, unitsPerPx: () => 1 / view.zoom },
-  () => (play ? [...play.state.present].map(ring) : []), {
-    grab: (id) => select('ring', id),
+  () => (play ? [...play.state.present].filter((id) => play!.rings.has(id)).map(ring) : []), {
+    grab: (id) => play?.rings.has(id) && select('ring', id),
     rotate: (id, d) => play?.rotateBy(id, d),
+    slide: (id, d) => play?.slideBy(id, d),
     release: () => {},
-  });
+  },
+  () => (play ? play.presentBars().map((id) => {
+    const b = play!.bars.get(id)!;
+    return { id, axis: b.axis, width: b.width, distance: (x: number, y: number) => distToBar(b, play!.state.offset[id], x, y) };
+  }) : []));
 
 // ---- side panel ----
 function select(kind: 'ring' | 'pin' | null, id = '') {
@@ -340,9 +363,9 @@ $('lint').onclick = () => {
   out.textContent = [...errors.map((m) => 'ERROR ' + m), ...warnings.map((m) => 'warn  ' + m)].join('\n') || 'Lint: all clear';
 };
 $('solve').onclick = () => {
-  const { solution, explored } = solve(level);
+  const { solution, explored } = solve(level, 200_000, { slack: 0 }); // fast search; the moves also work with pin sliding
   out.textContent = solution
-    ? `Solved in ${solution.length} moves (${explored} states):\n` + solution.map((m, i) => `${i + 1}. ring ${m.ring} gap to ${deg(m.gapAngle)} deg`).join('\n')
+    ? `Solved in ${solution.length} moves (${explored} states):\n` + solution.map((m, i) => `${i + 1}. ` + ('bar' in m ? `slide bar ${m.bar} to ${m.offset.toFixed(0)}` : `ring ${m.ring} gap to ${deg(m.gapAngle)} deg`)).join('\n')
     : `No solution found (${explored} states)`;
 };
 $('export').onclick = () => ($<HTMLTextAreaElement>('json').value = exportJson());

@@ -6,7 +6,7 @@ import { G1, G3, replays } from './boards';
 
 test('G1 is one move', () => {
   const { solution } = solve(G1);
-  expect(solution?.map((m) => m.ring)).toEqual(['2']);
+  expect(solution).toEqual([{ ring: '2', gapAngle: expect.any(Number) }]);
   expect(replays(G1, solution!)).toBe(true);
 });
 

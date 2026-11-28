@@ -1,12 +1,10 @@
 // Shipped-level checks: every original level in src/levels passes lint, and its recorded
 // solution, replayed as real drags, clears the board. Also the score rule.
 import { expect, test } from 'vitest';
-import { Engine } from '../src/engine/Engine';
 import { lintLevel } from '../src/engine/lint';
-import { angDelta } from '../src/engine/angles';
 import { Score } from '../src/game/Score';
 import type { LevelDef } from '../src/engine/types';
-import { turn } from './boards';
+import { replays } from './boards';
 import { LEVELS } from '../src/levels/registry';
 
 const levels = Object.entries(import.meta.glob<LevelDef>('../src/levels/*.json', { eager: true, import: 'default' }));
@@ -15,11 +13,7 @@ test('there is at least one level', () => expect(levels.length).toBeGreaterThan(
 
 test.each(levels)('%s passes lint and its solution clears the board', (_, level) => {
   expect(lintLevel(level)).toEqual({ errors: [], warnings: [] });
-  const e = new Engine(level);
-  for (const { ring, gapAngle } of level.meta!.solution!) {
-    turn(e, ring, gapAngle, angDelta(e.state.gapAngle[ring], gapAngle) >= 0 ? 1 : -1);
-  }
-  expect(e.isComplete()).toBe(true);
+  expect(replays(level, level.meta!.solution!)).toBe(true);
 }, 60_000); // the biggest boards take the solver a few seconds
 
 test('difficulty rises in a sawtooth: each block of five levels is harder on average than the last', () => {
@@ -35,6 +29,10 @@ test('board variants of a level have similar difficulty', () => {
     const ds = boards.map((b) => b.meta!.difficulty!);
     expect(Math.max(...ds) - Math.min(...ds), boards[0].id).toBeLessThan(4);
   }
+});
+
+test('every level with a rod needs it slid: its solution moves a bar', () => {
+  for (const [file, level] of levels) if (level.bars?.length) expect(level.meta!.solution!.some((m) => 'bar' in m), file).toBe(true);
 });
 
 test('score: cascades pay more', () => {

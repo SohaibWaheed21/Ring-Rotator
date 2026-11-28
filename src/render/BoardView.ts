@@ -1,6 +1,6 @@
-// BoardView: draws one level. Builds ring and pin meshes, then every frame mirrors the
-// engine state (ring angles, which pins are still active). Plays the locked shake and
-// the departure animation (slide out through the gap, then shatter).
+// BoardView: draws one level. Builds ring, pin and bar meshes, then every frame mirrors the
+// engine state (ring angles, bar offsets, which pins are still active). Plays the locked shake
+// and the departure animations (a ring slides out through its gap, then shatters; a bar shatters).
 // It reads the engine and never changes it; Game tells it when to shake or depart.
 import type { Scene } from '@babylonjs/core/scene';
 import type { Observer } from '@babylonjs/core/Misc/observable';
@@ -8,9 +8,10 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
 import type { PBRMetallicRoughnessMaterial } from '@babylonjs/core/Materials/PBR/pbrMetallicRoughnessMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
-import type { Engine } from '../engine/Engine';
+import { contactAngle, type Engine } from '../engine/Engine';
 import { createRingMesh } from './RingMesh';
-import { createPinMesh } from './PinMesh';
+import { createPinMesh, type Held } from './PinMesh';
+import { createBarMesh, createClampMesh } from './BarMesh';
 import { createMetal, sharedMetal } from './Materials';
 import { SHATTER_TIME, type Effects } from './Effects';
 
@@ -28,6 +29,8 @@ export class BoardView {
   private readonly rings = new Map<string, RingView>();     // on the board, mirrored every frame
   private readonly departing = new Map<string, RingView>(); // owned by the departure animation
   private readonly pins = new Map<string, TransformNode>();
+  private readonly bars = new Map<string, RingView>();      // bars on the board (shakeAt unused)
+  private readonly fixtures: Mesh[] = [];                    // clamps: never move
   private readonly observer: Observer<Scene>;
 
   constructor(private readonly scene: Scene, private readonly engine: Engine, private readonly fx: Effects) {
@@ -38,10 +41,24 @@ export class BoardView {
       mesh.position.set(def.cx, def.cy, 0);
       this.rings.set(def.id, { mesh, mat, shakeAt: -Infinity });
     }
+    for (const bar of engine.bars.values()) {
+      const mesh = createBarMesh(bar, scene);
+      const mat = createMetal(scene, bar.color);
+      mesh.material = mat;
+      this.bars.set(bar.id, { mesh, mat, shakeAt: -Infinity });
+      const clamps = createClampMesh(bar, scene);
+      if (clamps) {
+        clamps.material = sharedMetal(scene, 'clamp');
+        this.fixtures.push(clamps);
+      }
+    }
     const steel = sharedMetal(scene, 'pin');
     for (const p of engine.pins) {
       const owner = engine.rings.get(p.owner)!;
-      const node = createPinMesh(p, owner, engine.rings.get(p.held)!, scene, sharedMetal(scene, owner.color), steel);
+      const ring = engine.rings.get(p.held);
+      const bar = engine.bars.get(p.held);
+      const held: Held = ring ? { tube: ring.tube, along: contactAngle(p, owner, ring) + Math.PI / 2 } : { tube: bar!.width, along: bar!.axis };
+      const node = createPinMesh(p, owner, held, scene, sharedMetal(scene, owner.color), steel);
       node.parent = this.rings.get(p.owner)!.mesh; // pins ride along with their owner
       this.pins.set(p.id, node);
     }
@@ -49,7 +66,7 @@ export class BoardView {
   }
 
   highlight(id: string, on: boolean) {
-    const r = this.rings.get(id);
+    const r = this.rings.get(id) ?? this.bars.get(id);
     if (r) r.mat.emissiveColor = on ? r.mat.baseColor.scale(0.15) : Color3.Black();
   }
 
@@ -60,8 +77,10 @@ export class BoardView {
     if (r && now - r.shakeAt > SHAKE_TIME * 0.8) r.shakeAt = now;
   }
 
-  /** Slide the ring out through its gap, then shatter it. Resolves when the effect has finished. */
+  /** Slide the ring out through its gap, then shatter it (a bar just shatters). Resolves when the effect has finished. */
   async depart(id: string) {
+    const bar = this.bars.get(id);
+    if (bar) return this.shatterBar(id, bar);
     const r = this.rings.get(id);
     if (!r) return;
     this.rings.delete(id);
@@ -85,6 +104,23 @@ export class BoardView {
     this.scene.onBeforeRenderObservable.remove(this.observer);
     this.fx.clear();
     for (const [id, r] of [...this.rings, ...this.departing]) this.disposeRing(id, r);
+    for (const [id, b] of this.bars) this.disposeBar(id, b);
+    for (const m of this.fixtures) m.dispose();
+  }
+
+  private async shatterBar(id: string, b: RingView) {
+    const def = this.engine.bars.get(id)!;
+    const { x, y } = b.mesh.position;
+    this.fx.shatterAlong(def.color, def.points.map(([px, py]) => [px + x, py + y]), def.width);
+    this.disposeBar(id, b);
+    await this.fx.animate(SHATTER_TIME);
+  }
+
+  private disposeBar(id: string, b: RingView) {
+    this.bars.delete(id);
+    for (const p of this.engine.pins) if (p.held === id) this.pins.get(p.id)?.setEnabled(false);
+    b.mesh.dispose();
+    b.mat.dispose();
   }
 
   private disposeRing(id: string, r: RingView) {
@@ -98,6 +134,10 @@ export class BoardView {
   private update() {
     const now = performance.now() / 1000;
     for (const [id, r] of this.rings) r.mesh.rotation.z = this.engine.state.gapAngle[id] + wobble(now - r.shakeAt);
+    for (const [id, b] of this.bars) {
+      const o = this.engine.state.offset[id], a = this.engine.bars.get(id)!.axis;
+      b.mesh.position.set(o * Math.cos(a), o * Math.sin(a), 0);
+    }
     for (const p of this.engine.pins) this.pins.get(p.id)?.setEnabled(this.engine.isActive(p));
   }
 }

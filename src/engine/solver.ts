@@ -5,19 +5,21 @@
 //  - turn a ring so its gap is centred on one of its held pins, or between two that fit one gap;
 //  - nudge an owner whose pins are engaged as far as it goes either way (its pins slide a little,
 //    which can push one into a nearby gap). A nudge that changes no pin's clearness is dropped:
-//    otherwise every few-degree wiggle would count as a new state.
+//    otherwise every few-degree wiggle would count as a new state;
+//  - slide a bar as far as it goes either way (until a ring tube stops it, or it comes free).
 // Breadth-first search over the resulting states gives the shortest solution.
 import { Engine, type EngineOptions } from './Engine.ts';
 import { angDelta, angDist, wrap } from './angles.ts';
-import type { LevelDef, State } from './types.ts';
+import type { LevelDef, Move, State } from './types.ts';
 
-export interface Move { ring: string; gapAngle: number; } // turn `ring` until its gap is at `gapAngle`
+export type { Move };
 export interface SolveResult {
   solution: Move[] | null; // null = none found within budget
   explored: number;        // states visited (a rough difficulty signal)
 }
 
-const NUDGE = 0.5; // larger than any slack allows; the engine stops the turn where the pins jam
+const NUDGE = 0.5;   // larger than any slack allows; the engine stops the turn where the pins jam
+const SLIDE = 2000;  // longer than any bar's travel; the engine stops it at a ring or when it comes free
 
 /** Gap angles worth trying for a ring now: centred on each held pin, and between pin pairs that fit one gap. */
 function aims(engine: Engine, ring: string): number[] {
@@ -39,7 +41,7 @@ function aims(engine: Engine, ring: string): number[] {
 const clearPins = (e: Engine) => e.pins.filter((p) => e.isActive(p) && e.isClear(p)).map((p) => p.id).join();
 
 const keyOf = (s: State) =>
-  [...s.present].sort().map((id) => `${id}:${s.gapAngle[id].toFixed(4)}`).join(',') + '|' + [...s.detached].sort().join(',');
+  [...s.present].sort().map((id) => `${id}:${(s.gapAngle[id] ?? s.offset[id]).toFixed(4)}`).join(',') + '|' + [...s.detached].sort().join(',');
 
 /**
  * `opts.slack = 0` searches without pin sliding: much faster, and any solution it finds also works
@@ -56,19 +58,25 @@ export function solve(level: LevelDef, maxStates = 200_000, opts: EngineOptions 
     for (const { state, path } of frontier) {
       engine.restore(state);
       const cleared = clearPins(engine);
-      const moves: [string, number][] = [];
-      for (const ring of state.present) {
-        const cur = state.gapAngle[ring];
-        for (const a of aims(engine, ring)) if (angDist(cur, a) > 1e-6) moves.push([ring, angDelta(cur, a)]);
-        if (!engine.canRotate(ring)) moves.push([ring, NUDGE], [ring, -NUDGE]);
+      const moves: [string, number, boolean][] = []; // id, delta, is a bar
+      for (const id of state.present) {
+        if (engine.bars.has(id)) {
+          moves.push([id, SLIDE, true], [id, -SLIDE, true]);
+          continue;
+        }
+        const cur = state.gapAngle[id];
+        for (const a of aims(engine, id)) if (angDist(cur, a) > 1e-6) moves.push([id, angDelta(cur, a), false]);
+        if (!engine.canRotate(id)) moves.push([id, NUDGE, false], [id, -NUDGE, false]);
       }
-      for (const [ring, delta] of moves) {
+      for (const [id, delta, isBar] of moves) {
         engine.restore(state);
-        const res = engine.rotateBy(ring, delta);
+        const res = isBar ? engine.slideBy(id, delta) : engine.rotateBy(id, delta);
         if (!res.ok) continue;
         if (Math.abs(delta) === NUDGE && !res.events.some((e) => e.type === 'departed') && clearPins(engine) === cleared) continue;
-        const gapAngle = engine.state.present.has(ring) ? engine.state.gapAngle[ring] : wrap(state.gapAngle[ring] + delta);
-        const path2 = [...path, { ring, gapAngle }];
+        const move: Move = isBar
+          ? { bar: id, offset: engine.state.offset[id] }
+          : { ring: id, gapAngle: engine.state.present.has(id) ? engine.state.gapAngle[id] : wrap(state.gapAngle[id] + delta) };
+        const path2 = [...path, move];
         if (engine.isComplete()) return { solution: path2, explored: seen.size };
         const s = engine.snapshot();
         const k = keyOf(s);

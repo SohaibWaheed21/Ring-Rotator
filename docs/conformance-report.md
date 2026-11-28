@@ -72,6 +72,9 @@ clear window.
    yes; it only matters for unusual move orders.
 4. **6.7 golden replays.** G1 to G5 now run against the private fixtures (done; see
    `tests/reference.test.ts`). G1 and G3 also run on our own generic boards.
+5. **Applied (G2, G3, G4):** slide bars and stop rods (6.3b) built: engine, solver, lint,
+   rendering, dragging. Reference levels 6 and 10 (bars) are still not traced, so bars are checked by
+   our own boards (`tests/bars.test.ts`), not by replays of the reference.
 
 ## Plan for each unknown
 

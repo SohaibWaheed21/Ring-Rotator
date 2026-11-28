@@ -90,7 +90,7 @@
       "r": 80,
       "tube": 12,
       "gapHalf": 0.91,
-      "gapAngle": 4.1888,
+      "gapAngle": 5.236,
       "color": "c1"
     },
     {
@@ -212,8 +212,32 @@
       "len": 45
     }
   ],
+  "bars": [
+    {
+      "id": "S1",
+      "width": 6,
+      "axis": 2.0944,
+      "color": "rod",
+      "points": [
+        [
+          -189,
+          -27.7128
+        ],
+        [
+          -323.5,
+          205.248
+        ]
+      ],
+      "clamps": [
+        [
+          -256.25,
+          88.7676
+        ]
+      ]
+    }
+  ],
   "meta": {
-    "difficulty": 18.9,
+    "difficulty": 20.5,
     "solution": [
       {
         "ring": "g",
@@ -229,7 +253,7 @@
       },
       {
         "ring": "i",
-        "gapAngle": 6.2832
+        "gapAngle": 5.921
       },
       {
         "ring": "j",
@@ -242,6 +266,10 @@
       {
         "ring": "a",
         "gapAngle": 1.5708
+      },
+      {
+        "bar": "S1",
+        "offset": -144
       },
       {
         "ring": "i",

@@ -40,23 +40,40 @@ export class Effects {
     return new Promise<void>((done) => this.tweens.push({ elapsed: 0, dur, step, done }));
   }
 
-  /** Burst a ring (centre, radius, tube, gap) into shards of its colour. */
+  /** Burst a ring (centre, radius, tube, gap) into shards of its colour, flying outward. */
   shatter(color: string, cx: number, cy: number, r: number, tube: number, gapAngle: number, gapHalf: number | null) {
-    const set = this.shardSet(color);
     const from = gapAngle + (gapHalf ?? 0);
     const span = TAU - 2 * (gapHalf ?? 0);
-    for (let i = 0; i < SHARDS_PER_RING && set.list.length < MAX_SHARDS; i++) {
+    this.burst(color, tube, () => {
       const a = from + Math.random() * span;
+      return [cx + r * Math.cos(a), cy + r * Math.sin(a), Math.cos(a), Math.sin(a)];
+    });
+  }
+
+  /** Burst a bar into shards along its centre-line points (world). */
+  shatterAlong(color: string, points: [number, number][], width: number) {
+    this.burst(color, width, () => {
+      const [x, y] = points[Math.floor(Math.random() * points.length)];
+      const a = Math.random() * TAU;
+      return [x, y, Math.cos(a), Math.sin(a)];
+    });
+  }
+
+  /** Spawn shards; `place()` gives each one a start point and an outward direction. */
+  private burst(color: string, size: number, place: () => [x: number, y: number, dx: number, dy: number]) {
+    const set = this.shardSet(color);
+    for (let i = 0; i < SHARDS_PER_RING && set.list.length < MAX_SHARDS; i++) {
+      const [x, y, dx, dy] = place();
       const out = 120 + Math.random() * 200;
       set.list.push({
-        pos: new Vector3(cx + r * Math.cos(a), cy + r * Math.sin(a), 0),
-        vel: new Vector3(out * Math.cos(a) + (Math.random() - 0.5) * 120, out * Math.sin(a) + 80, -100 * Math.random()),
+        pos: new Vector3(x, y, 0),
+        vel: new Vector3(out * dx + (Math.random() - 0.5) * 120, out * dy + 80, -100 * Math.random()),
         axis: new Vector3(Math.random() - 0.5, Math.random() - 0.5, Math.random() - 0.5).normalize(),
         angle: Math.random() * TAU,
         spin: (Math.random() - 0.5) * 20,
         life: 0,
         ttl: 0.4 + Math.random() * (SHATTER_TIME - 0.4),
-        size: tube * (0.9 + Math.random() * 0.8),
+        size: size * (0.9 + Math.random() * 0.8),
       });
     }
   }

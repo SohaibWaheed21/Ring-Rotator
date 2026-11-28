@@ -7,15 +7,18 @@
 // (peaks, then smaller "breather" levels) across layout templates: compact cluster, chain, block,
 // flower, mirror-symmetric, and "nest" (a big ring with small rings pinned inside it). Links stay
 // sparse (about one pin per ring, at most 4 owned by one ring); difficulty comes from order and
-// setup moves (moves that free nothing yet). Each generated level ships two board variants of
-// similar difficulty. Every board records its shortest solution and difficulty in `meta`.
+// setup moves (moves that free nothing yet). From level 12, stop rods (gameplan 6.3b) join: a rod
+// runs between two neighbouring rings through both gaps and can only come out once one of them has
+// left. Each generated level ships two board variants of similar difficulty. Every board records
+// its shortest solution and difficulty in `meta`.
 import { mkdirSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { Engine } from '../src/engine/Engine.ts';
 import { lintLevel } from '../src/engine/lint.ts';
 import { solve } from '../src/engine/solver.ts';
-import { angDelta, angDist, wrap } from '../src/engine/angles.ts';
+import { playAll, playMove } from '../src/engine/replay.ts';
+import { angDist, wrap } from '../src/engine/angles.ts';
 import { GAP_HALF, PIN_HALF_WIDTH } from '../src/engine/config.ts';
-import type { LevelDef, PinDef, RingDef } from '../src/engine/types.ts';
+import type { BarDef, LevelDef, PinDef, RingDef } from '../src/engine/types.ts';
 
 // ---- geometry ----
 const R = 80;                 // normal ring radius
@@ -26,12 +29,14 @@ const BIG_R = 240;            // the big ring in "nest" boards
 const BIG_TUBE = 14;
 const BIG_GAP = 0.5;          // a big ring's gap, in radians (the normal one would be a huge hole)
 const MAX_OWNED = 4;          // no ring owns more pins than this (reference hubs own at most 4)
+const ROD_WIDTH = 6;          // stop rod half thickness
+const ROD_REACH = 0.4;        // how far past each ring's centre a rod reaches (fraction of the radius)
 const PALETTE_KEYS = ['c1', 'c2', 'c3', 'c4', 'c5'];
 const HEX: [number, number][] = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]]; // axial neighbours
 
 type Cell = [q: number, r: number];
 interface RingSpec { x: number; y: number; r?: number; closed?: boolean; }
-export interface Spec { title: string; rings: RingSpec[]; pins: [owner: number, held: number][]; }
+export interface Spec { title: string; rings: RingSpec[]; pins: [owner: number, held: number][]; rods?: [number, number][]; }
 interface Board { rings: RingSpec[]; edges: [number, number][]; } // positions + pairs that may share a pin
 
 const idOf = (i: number) => String.fromCharCode(97 + i);
@@ -140,7 +145,7 @@ const TEMPLATES = {
 type Shape = keyof typeof TEMPLATES;
 
 /** Pins along a board's edges: a spanning tree plus a few extras, random direction, a few closed rings. */
-function randomSpec(shape: Shape, n: number, closed: number, extra: number, rand: () => number, title: string): Spec | null {
+function randomSpec(shape: Shape, n: number, closed: number, extra: number, rods: number, rand: () => number, title: string): Spec | null {
   const { rings, edges } = TEMPLATES[shape](n, rand);
   const inTree = new Set([0]);
   const chosen: [number, number][] = [];
@@ -161,7 +166,18 @@ function randomSpec(shape: Shape, n: number, closed: number, extra: number, rand
   const pins = chosen.map(([a, b]): [number, number] =>
     closedSet.has(a) ? [a, b] : closedSet.has(b) ? [b, a] : rand() < 0.5 ? [a, b] : [b, a]);
   if (rings.some((_, i) => pins.filter(([o]) => o === i).length > MAX_OWNED)) return null;
-  return { title, rings: rings.map((r, i) => ({ ...r, closed: closedSet.has(i) })), pins };
+
+  // Stop rods between neighbours that share no pin; both open, each ring used by one rod at most.
+  const used = new Set<number>();
+  const rodPairs: [number, number][] = [];
+  for (const [a, b] of shuffle(edges.filter((e) => !chosen.includes(e)), rand)) {
+    if (rodPairs.length >= rods) break;
+    if (closedSet.has(a) || closedSet.has(b) || used.has(a) || used.has(b) || rings[a].r || rings[b].r) continue;
+    rodPairs.push([a, b]);
+    used.add(a).add(b);
+  }
+  if (rodPairs.length < rods) return null;
+  return { title, rings: rings.map((r, i) => ({ ...r, closed: closedSet.has(i) })), pins, rods: rodPairs };
 }
 
 // ---- spec -> LevelDef ----
@@ -197,6 +213,13 @@ export function build(spec: Spec, id: string, rand = rng(1)): LevelDef {
     color[i] = order.find((k) => !used.has(k)) ?? order[0];
   });
 
+  // A ring with a rod through it starts with its gap facing along the rod, toward its partner.
+  const rodGap = new Map<number, number>();
+  for (const [a, b] of spec.rods ?? []) {
+    rodGap.set(a, Math.atan2(specs[b].y - specs[a].y, specs[b].x - specs[a].x));
+    rodGap.set(b, Math.atan2(specs[a].y - specs[b].y, specs[a].x - specs[b].x));
+  }
+
   // Gap: of 48 directions, the one furthest from this ring's pins (and, less strongly, its neighbours).
   const rings: RingDef[] = specs.map((s, i) => {
     const gapHalf = s.closed ? null : big(i) ? BIG_GAP : GAP_HALF;
@@ -211,6 +234,7 @@ export function build(spec: Spec, id: string, rand = rng(1)): LevelDef {
       const score = fromPins + 0.3 * fromNear + 0.05 * rand() - (fromPins <= window + 0.15 ? 10 : 0);
       if (score > bestScore) [best, bestScore] = [a, score];
     }
+    if (rodGap.has(i)) best = rodGap.get(i)!;
     return { id: idOf(i), cx: round(s.x), cy: round(s.y), r: s.r, tube: big(i) ? BIG_TUBE : TUBE, gapHalf, gapAngle: round(wrap(best)), color: color[i] };
   });
 
@@ -218,24 +242,23 @@ export function build(spec: Spec, id: string, rand = rng(1)): LevelDef {
     id: `p${idOf(o)}${idOf(h)}`, owner: idOf(o), held: idOf(h), halfWidth: PIN_HALF_WIDTH,
     attach: round(wrap(geo[k].angle - rings[o].gapAngle)), len: round(geo[k].len),
   }));
-  return { schema: 1, id, title: spec.title, rings, pins };
+  // Rods: from past one centre, through both gaps, to past the other; one clamp in the space between.
+  const bars: BarDef[] = (spec.rods ?? []).map(([a, b], k) => {
+    const A = specs[a], B = specs[b];
+    const d = Math.hypot(B.x - A.x, B.y - A.y);
+    const ux = (B.x - A.x) / d, uy = (B.y - A.y) / d;
+    const reach = ROD_REACH * R;
+    return {
+      id: `S${k + 1}`, width: ROD_WIDTH, axis: round(Math.atan2(uy, ux)), color: 'rod',
+      points: [[round(A.x - ux * reach), round(A.y - uy * reach)], [round(B.x + ux * reach), round(B.y + uy * reach)]],
+      clamps: [[round((A.x + B.x) / 2), round((A.y + B.y) / 2)]],
+    };
+  });
+  return { schema: 1, id, title: spec.title, rings, pins, ...(bars.length ? { bars } : {}) };
 }
 
 // ---- rating ----
 
-/** Play the moves as small drags with the real engine (pin sliding on); true if the board clears. */
-function replays(level: LevelDef, moves: { ring: string; gapAngle: number }[]) {
-  const e = new Engine(level);
-  for (const m of moves) {
-    let left = angDelta(e.state.gapAngle[m.ring], m.gapAngle);
-    while (Math.abs(left) > 1e-9 && e.state.present.has(m.ring)) {
-      const d = Math.sign(left) * Math.min(0.01, Math.abs(left));
-      left -= d;
-      if (!e.rotateBy(m.ring, d).ok) return false;
-    }
-  }
-  return e.isComplete();
-}
 
 export interface Rated { level: LevelDef; moves: number; setup: number; explored: number; locked: number; difficulty: number; }
 
@@ -246,13 +269,17 @@ export interface Rated { level: LevelDef; moves: number; setup: number; explored
 export function rate(level: LevelDef): Rated | null {
   const { errors, warnings } = lintLevel(level, { skipSolver: true }); // solved just below
   if (errors.length || warnings.length) return null;
-  const { solution, explored } = solve(level, 150_000, { slack: 0 }); // fast search without pin sliding
-  if (!solution || !replays(level, solution)) return null;            // must also work with sliding
+  const { solution, explored } = solve(level, 40_000, { slack: 0 }); // fast search without pin sliding; playable boards need far less
+  if (!solution || !playAll(new Engine(level), solution)) return null; // must also work with sliding
   const e = new Engine(level);
   const locked = level.rings.filter((r) => !e.canRotate(r.id)).length;
-  const setup = solution.filter((m) => !e.rotateBy(m.ring, angDelta(e.state.gapAngle[m.ring], m.gapAngle)).events.length).length;
+  const setup = solution.filter((m) => { // moves after which nothing has left the board yet
+    const before = e.state.present.size;
+    playMove(e, m);
+    return e.state.present.size === before;
+  }).length;
   const difficulty = round(solution.length + 0.7 * setup + 0.5 * locked + 0.5 * Math.log2(explored + 1));
-  level.meta = { difficulty: +difficulty.toFixed(1), solution: solution.map((m) => ({ ring: m.ring, gapAngle: round(m.gapAngle) })) };
+  level.meta = { difficulty: +difficulty.toFixed(1), solution: solution.map((m) => ('bar' in m ? { bar: m.bar, offset: round(m.offset) } : { ring: m.ring, gapAngle: round(m.gapAngle) })) };
   return { level, moves: solution.length, setup, explored, locked, difficulty };
 }
 
@@ -276,50 +303,52 @@ const TUTORIAL: Spec[] = [
  */
 type Kind = 'breather' | 'normal' | 'peak';
 const PICK: Record<Kind, number> = { breather: 0.25, normal: 0.55, peak: 0.85 };
-const SLOTS: [title: string, n: number, shape: Shape, closed: number, kind: Kind][] = [
-  ['Tangle', 5, 'cluster', 0, 'normal'],
-  ['Lantern', 6, 'chain', 0, 'normal'],
-  ['Keystone', 7, 'flower', 1, 'normal'],
-  ['Orbit', 5, 'block', 0, 'breather'],
-  ['Weave', 7, 'symmetric', 1, 'normal'],
-  ['Clockwork', 8, 'cluster', 1, 'peak'],
-  ['Hinge', 6, 'nest', 0, 'breather'],          // the big-ring setpiece debuts on a small board
-  ['Ripple', 8, 'block', 1, 'normal'],
-  ['Compass', 9, 'symmetric', 1, 'normal'],
-  ['Lattice', 7, 'chain', 1, 'breather'],
-  ['Spindle', 9, 'flower', 2, 'normal'],
-  ['Anchor', 10, 'cluster', 2, 'peak'],
-  ['Cascade', 8, 'nest', 1, 'breather'],
-  ['Meridian', 10, 'block', 2, 'normal'],
-  ['Gearbox', 11, 'symmetric', 2, 'normal'],
-  ['Chain Mail', 8, 'cluster', 1, 'breather'],
-  ['Pendulum', 11, 'flower', 2, 'normal'],
-  ['Labyrinth', 12, 'chain', 2, 'peak'],
-  ['Constellation', 9, 'nest', 2, 'breather'],
-  ['Knot Garden', 12, 'symmetric', 2, 'normal'],
-  ['Grand Orrery', 13, 'cluster', 3, 'normal'],
-  ['Last Light', 14, 'block', 3, 'peak'],
+const SLOTS: [title: string, n: number, shape: Shape, closed: number, kind: Kind, rods: number][] = [
+  ['Tangle', 5, 'cluster', 0, 'normal', 0],
+  ['Lantern', 6, 'chain', 0, 'normal', 0],
+  ['Keystone', 7, 'flower', 1, 'normal', 0],
+  ['Orbit', 5, 'block', 0, 'breather', 1],        // stop rods debut on a small board
+  ['Weave', 7, 'symmetric', 1, 'normal', 0],
+  ['Clockwork', 8, 'cluster', 1, 'peak', 1],
+  ['Hinge', 6, 'nest', 0, 'breather', 0],          // the big-ring setpiece debuts on a small board
+  ['Ripple', 8, 'block', 1, 'normal', 1],
+  ['Compass', 9, 'symmetric', 1, 'normal', 1],
+  ['Lattice', 7, 'chain', 1, 'breather', 0],
+  ['Spindle', 9, 'flower', 2, 'normal', 1],
+  ['Anchor', 10, 'cluster', 2, 'peak', 2],
+  ['Cascade', 8, 'nest', 1, 'breather', 0],
+  ['Meridian', 10, 'block', 2, 'normal', 1],
+  ['Gearbox', 11, 'symmetric', 2, 'normal', 2],
+  ['Chain Mail', 8, 'cluster', 1, 'breather', 1],
+  ['Pendulum', 11, 'flower', 2, 'normal', 1],
+  ['Labyrinth', 12, 'chain', 2, 'peak', 0],
+  ['Constellation', 9, 'nest', 2, 'breather', 0],
+  ['Knot Garden', 12, 'symmetric', 2, 'normal', 2],
+  ['Grand Orrery', 13, 'cluster', 3, 'normal', 2],
+  ['Last Light', 14, 'block', 3, 'peak', 2],
 ];
 const VARIANTS = 2;  // boards per generated level
 const POOL = 24;     // candidates rated per slot
 
 /** Each entry: the boards of one level (tutorial levels have one, generated levels VARIANTS). */
-export function buildSet(): Rated[][] {
+/** `only`: level numbers to generate (others come back empty); all when omitted. */
+export function buildSet(only?: Set<number>): Rated[][] {
   const out: Rated[][] = TUTORIAL.map((spec, i) => {
     const level = build(spec, `o-${String(i + 1).padStart(3, '0')}`);
     const rated = rate(level);
     if (!rated) throw new Error(`Tutorial level ${i + 1} (${spec.title}): ${JSON.stringify(lintLevel(level))}`);
     return [rated];
   });
-  SLOTS.forEach(([title, n, shape, closed, kind], k) => {
+  SLOTS.forEach(([title, n, shape, closed, kind, rods], k) => {
     const num = TUTORIAL.length + k + 1;
+    if (only && !only.has(num)) return void out.push([]);
     const extra = 0.05 + 0.1 * (k / SLOTS.length); // sparse: about one pin per ring
     const pool: Rated[] = [];
     for (let seed = 1; pool.length < POOL && seed < 4000; seed++) {
       const rand = rng(num * 10_000 + seed);
-      const spec = randomSpec(shape, n, closed, extra, rand, title);
+      const spec = randomSpec(shape, n, closed, extra, rods, rand, title);
       const rated = spec && rate(build(spec, `o-${String(num).padStart(3, '0')}`, rand));
-      if (rated) pool.push(rated);
+      if (rated && (!rods || rated.level.meta?.solution?.some((m) => 'bar' in m))) pool.push(rated); // a rod nobody has to slide is scenery
     }
     if (pool.length < VARIANTS) throw new Error(`Not enough playable boards for level ${num} (${shape}, ${n} rings)`);
     pool.sort((a, b) => a.difficulty - b.difficulty);
@@ -333,14 +362,19 @@ export function buildSet(): Rated[][] {
     for (const i of order) if (picked.length < VARIANTS && !picked.some((r) => sig(r) === sig(pool[i]))) picked.push(pool[i]);
     if (picked.length < VARIANTS) throw new Error(`Level ${num}: fewer than ${VARIANTS} distinct boards`);
     out.push(picked);
+    console.error(`level ${num} (${shape}, ${n} rings, ${rods} rods): ${pool.length} playable candidates`); // progress
   });
   return out;
 }
 
 if (process.argv[1]?.endsWith('levelgen.ts')) {
-  const set = buildSet();
+  const nums = process.argv.slice(2).map(Number); // e.g. `node tools/levelgen.ts 12 14`: rebuild only those levels
+  const set = buildSet(nums.length ? new Set(nums) : undefined);
   mkdirSync('src/levels', { recursive: true });
-  for (const f of readdirSync('src/levels')) if (/^level-.*\.json$/.test(f)) rmSync(`src/levels/${f}`); // drop stale variants
+  for (const f of readdirSync('src/levels')) { // drop stale variants of the levels being rewritten
+    const m = /^level-(\d+).*\.json$/.exec(f);
+    if (m && set[+m[1] - 1]?.length) rmSync(`src/levels/${f}`);
+  }
   set.forEach((boards, i) => boards.forEach(({ level, moves, setup, explored, locked, difficulty }, v) => {
     const file = `src/levels/level-${String(i + 1).padStart(3, '0')}${v ? `-${String.fromCharCode(97 + v)}` : ''}.json`;
     writeFileSync(file, JSON.stringify(level, null, 2) + '\n');

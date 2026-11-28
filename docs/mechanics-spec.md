@@ -106,12 +106,13 @@ A level must never start with a ring that already satisfies R6 (lint rule).
 
 **R9. Order emerges from the rules.** Outer rings must be cleared before the rings they hook can leave. Do not hard-code an order.
 
-### 6.3b Slide bars and stop rods (M6; confirmed by G2, G3, G4, 2026-11-26; not built yet)
+### 6.3b Slide bars and stop rods (M6; confirmed by G2, G3, G4, 2026-11-26; built in M6 part 2)
 - **One object, two looks.** A *bar* (straight, L or U shaped) and a *stop rod* (short, straight, grey) are the same thing: a rigid piece held on a straight **track** by fixed guides (*clamps*, also called *shackles*). The guides do not lock anything (G4); they only keep the piece on its track.
 - **Moving it.** The player drags the piece along its track, **either direction** (G2e, G3a).
 - **Collisions, both ways.** A piece and a ring tube cannot pass through each other. A piece can only cross a ring's circle where that ring's gap is; turning the ring's gap onto the piece lets it pass (G3b). A ring cannot turn if its tube would hit a piece (G3c); while a piece lies across its circle, the ring can only turn as long as its gap stays around the piece (this is the "stop" effect).
 - **Release.** Once the piece is pulled clear of its guides it is free and **shatters** like a departing ring (G2e). Planned: the level is complete when all rings are gone (pieces left over are cleared automatically, as the guide shows bars removed after the last ring).
 - **Rings and pieces.** A ring may fly away while a piece is still inside it, as long as they do not collide (G3e). A ring's stub can hook a piece instead of a ring (reference Level 16); such a pin is **clear once the piece has slid out from under the stub** (G3f: "yes, I guess", so behind a flag).
+- **Built as** `BarDef { points, width, axis, clamps }` and the move `{ bar, offset }` (`Engine.slideBy`). Collision is sampled along the piece; the piece is released once its offset leaves the range its clamps cover (`holdRange`). Not modelled yet: piece against piece, and piece against a pin stub. Generated levels from 12 on add stop rods between two neighbouring rings, and every rod level's solution must slide a rod at least once.
 
 ### 6.4 Move processing
 ```ts
@@ -140,6 +141,7 @@ Emit events such as `locked`, `departed`, `levelComplete` so the renderer and au
 - **No pin may hold a closed ring** (it could never be cleared) (?).
 - No ring starts departable (R6 true at start).
 - No two rings overlap in a way that blocks the tube geometry (warn only).
+- Bars: at least 2 points and 1 clamp, every clamp on the bar, no bar starting inside a ring's tube.
 - The solver (Section 10.3) finds at least one solution.
 
 ### 6.7 Golden replays (must pass; the developer supplies the geometry, see Section 7)
