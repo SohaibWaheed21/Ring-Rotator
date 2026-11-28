@@ -1,7 +1,7 @@
 // Hud: the HTML layer over the canvas. Main menu (title, play, levels), top bar (level select,
-// level name, score, restart), the level select grid and the level-complete overlay. Game calls
+// level name, score, restart), the level select (chapters of ten) and the level-complete overlay. Game calls
 // its setters and listens through the on* callbacks. Styles in ui.css, colours from the theme.
-import type { Theme } from '../render/palette';
+import { CHAPTER, themeFor, type Theme } from '../render/palette';
 import { GAME_TITLE } from '../config';
 
 const COUNT_UP_MS = 600;
@@ -60,7 +60,7 @@ export class Hud {
       <div class="overlay levels" hidden>
         <div class="panel">
           <h2>Levels</h2>
-          <div class="grid"></div>
+          <div class="chapters"></div>
           <button class="home">Home</button>
           <button class="close">Close</button>
         </div>
@@ -94,14 +94,17 @@ export class Hud {
     this.menu.querySelector<HTMLButtonElement>('.play')!.focus();
   }
 
+  get menuOpen() {
+    return !this.menu.hidden;
+  }
+
   hideMenu() {
     this.menu.hidden = true;
   }
 
   /** Open the level select; `current` is the level being played. */
   showLevels(tiles: LevelTile[], current: number) {
-    const grid = this.levels.querySelector('.grid')!;
-    grid.replaceChildren(...tiles.map((t, i) => {
+    const tile = (t: LevelTile, i: number) => {
       const b = document.createElement('button');
       b.textContent = String(i + 1);
       b.title = t.unlocked ? t.title : 'Locked';
@@ -111,9 +114,33 @@ export class Hud {
       b.setAttribute('aria-label', `Level ${i + 1}, ${t.title}${t.done ? ', completed' : ''}${t.unlocked ? '' : ', locked'}`);
       b.onclick = () => { this.levels.hidden = true; this.menu.hidden = true; this.onSelect(i); };
       return b;
-    }));
+    };
+    // One section per chapter, drawn in that chapter's theme: a mini backdrop, its ring colours, its name.
+    const sections = [];
+    for (let start = 0; start < tiles.length; start += CHAPTER) {
+      const theme = themeFor(start);
+      const group = tiles.slice(start, start + CHAPTER);
+      const locked = !group[0].unlocked;
+      const sec = document.createElement('section');
+      sec.className = 'chapter';
+      sec.classList.toggle('locked', locked);
+      sec.style.setProperty('--accent', theme.accent);
+      sec.style.setProperty('--chapter-bg', theme.backdrop);
+      sec.innerHTML = `
+        <header>
+          <span class="swatch">${['c1', 'c2', 'c3', 'c4', 'c5'].map((k) => `<i style="background:${theme.colors[k]}"></i>`).join('')}</span>
+          <h3>Chapter ${start / CHAPTER + 1} · ${theme.name}</h3>
+          <span class="count">${locked ? '&#128274;' : `${group.filter((t) => t.done).length}/${group.length}`}</span>
+        </header>
+        <div class="grid"></div>`;
+      sec.querySelector('.grid')!.append(...group.map((t, j) => tile(t, start + j)));
+      sections.push(sec);
+    }
+    this.levels.querySelector('.chapters')!.replaceChildren(...sections);
     this.levels.hidden = false;
-    grid.querySelector<HTMLButtonElement>('[aria-current]')?.focus();
+    const now = this.levels.querySelector<HTMLButtonElement>('[aria-current]');
+    now?.focus();
+    now?.scrollIntoView({ block: 'center' });
   }
 
   /** Recolour the UI (CSS variables read by ui.css and the page background). */

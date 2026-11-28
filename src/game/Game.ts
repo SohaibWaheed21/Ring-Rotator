@@ -57,7 +57,7 @@ export class Game {
         title: boards[0].title ?? boards[0].id,
         done: save.isCompleted(ids[i]),
         unlocked: UNLOCK_ALL || save.isUnlocked(ids, i),
-      })), this.index);
+      })), hud.menuOpen ? this.resumeIndex() : this.index); // from the menu, mark where Play would go
     };
   }
 

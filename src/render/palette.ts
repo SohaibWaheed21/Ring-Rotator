@@ -15,7 +15,7 @@ export interface Theme {
 
 /** Chapter 1 (levels 1-10): our own look. Bright toy colours on a soft sky with polka dots. */
 const BRAND: Theme = {
-  name: 'Brand',
+  name: 'Sunny Sky', // shown to players; "Brand" in the plan
   backdrop: 'radial-gradient(circle, #ffffff66 2.5px, transparent 3px) 0 0 / 32px 32px, linear-gradient(#9fd8ff, #d4f4e4)',
   text: '#23264a', accent: '#ff4f8b', panel: '#ffffff', line: '#23264a', outline: '#23264a',
   colors: {
@@ -33,8 +33,11 @@ const BRAND: Theme = {
 /** One entry per chapter of ten levels; Forest, Ice and more get added here. */
 export const THEMES: Theme[] = [BRAND];
 
+/** Levels per chapter; each chapter has one theme. */
+export const CHAPTER = 10;
+
 /** The theme of a level (0-based index); themes repeat past the end of the table. */
-export const themeFor = (levelIndex: number) => THEMES[Math.floor(levelIndex / 10) % THEMES.length];
+export const themeFor = (levelIndex: number) => THEMES[Math.floor(levelIndex / CHAPTER) % THEMES.length];
 
 /** The active theme and its colours by palette key. Changed with useTheme. */
 export let THEME: Theme = BRAND;
