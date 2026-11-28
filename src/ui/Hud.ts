@@ -1,8 +1,8 @@
-// Hud: the HTML layer over the canvas. Top bar (level select, level name, score, restart),
-// the level select grid and the level-complete overlay. Game calls its setters and listens through the on* callbacks.
-// Placeholder look (styles in ui.css); the final visual identity comes in M7.
-
+// Hud: the HTML layer over the canvas. Main menu (title, play, levels), top bar (level select,
+// level name, score, restart), the level select grid and the level-complete overlay. Game calls
+// its setters and listens through the on* callbacks. Styles in ui.css, colours from the theme.
 import type { Theme } from '../render/palette';
+import { GAME_TITLE } from '../config';
 
 const COUNT_UP_MS = 600;
 
@@ -12,8 +12,10 @@ export interface LevelTile { title: string; done: boolean; unlocked: boolean; }
 export class Hud {
   onRestart = () => {};
   onNext = () => {};
-  onMenu = () => {};
+  onLevels = () => {};
   onSelect = (_index: number) => {};
+  onPlay = () => {};
+  onHome = () => {};
 
   private readonly levelEl: HTMLElement;
   private readonly scoreEl: HTMLElement;
@@ -21,18 +23,33 @@ export class Hud {
   private readonly finalEl: HTMLElement;
   private readonly nextBtn: HTMLButtonElement;
   private readonly levels: HTMLElement;
+  private readonly menu: HTMLElement;
   private shown = 0;  // score currently displayed (counts up towards the target)
   private anim = 0;   // requestAnimationFrame id of the running count-up
 
   constructor(root: HTMLElement) {
+    // Logo: three interlocked open rings, each slowly turning (outline stroke under a colour stroke).
+    const ring = (cx: number, cy: number, c: string, s: string, dir = 'normal') =>
+      `<g class="spin" style="--c: var(${c}); --s: ${s}; --dir: ${dir}"><circle class="ol" cx="${cx}" cy="${cy}" r="34"/><circle cx="${cx}" cy="${cy}" r="34"/></g>`;
     root.innerHTML = `
+      <div class="overlay menu" hidden>
+        <div class="title">
+          <svg class="logo" viewBox="0 0 200 160" aria-hidden="true">
+            ${ring(66, 56, '--c1', '14s')}${ring(134, 56, '--c4', '11s', 'reverse')}${ring(100, 112, '--c3', '17s')}
+          </svg>
+          <h1>${GAME_TITLE}</h1>
+          <button class="play"></button>
+          <button class="to-levels">Levels</button>
+          <p class="progress"></p>
+        </div>
+      </div>
       <div class="hud">
         <button class="menu" aria-label="Level select">&#9776;</button>
         <span class="level"></span>
         <span class="score">0</span>
         <button class="restart" aria-label="Restart level">&#8635;</button>
       </div>
-      <div class="overlay" hidden>
+      <div class="overlay complete" hidden>
         <div class="panel">
           <h2>Level complete</h2>
           <p class="final"></p>
@@ -44,23 +61,41 @@ export class Hud {
         <div class="panel">
           <h2>Levels</h2>
           <div class="grid"></div>
+          <button class="home">Home</button>
           <button class="close">Close</button>
         </div>
       </div>`;
     const $ = (sel: string) => root.querySelector<HTMLElement>(sel)!;
     this.levelEl = $('.level');
     this.scoreEl = $('.score');
-    this.overlay = $('.overlay');
+    this.overlay = $('.overlay.complete');
     this.finalEl = $('.final');
     $('.restart').onclick = () => this.onRestart();
     $('.replay').onclick = () => this.onRestart();
     this.nextBtn = $('.next') as HTMLButtonElement;
     this.nextBtn.onclick = () => this.onNext();
     this.levels = $('.levels');
-    $('.menu').onclick = () => this.onMenu();
+    this.menu = $('.menu.overlay');
+    $('.hud .menu').onclick = () => this.onLevels();
+    $('.to-levels').onclick = () => this.onLevels();
+    $('.play').onclick = () => this.onPlay();
+    $('.home').onclick = () => { this.levels.hidden = true; this.onHome(); };
     $('.close').onclick = () => (this.levels.hidden = true);
     this.levels.onclick = (e) => { if (e.target === this.levels) this.levels.hidden = true; }; // click outside the panel
     this.levels.onkeydown = (e) => { if (e.key === 'Escape') this.levels.hidden = true; };
+  }
+
+  /** Show the main menu. `play` labels the play button; `progress` is the line under it. */
+  showMenu(play: string, progress: string) {
+    this.menu.querySelector('.play')!.textContent = play;
+    this.menu.querySelector('.progress')!.textContent = progress;
+    this.overlay.hidden = true;
+    this.menu.hidden = false;
+    this.menu.querySelector<HTMLButtonElement>('.play')!.focus();
+  }
+
+  hideMenu() {
+    this.menu.hidden = true;
   }
 
   /** Open the level select; `current` is the level being played. */
@@ -74,7 +109,7 @@ export class Hud {
       b.classList.toggle('done', t.done);
       if (i === current) b.setAttribute('aria-current', 'true');
       b.setAttribute('aria-label', `Level ${i + 1}, ${t.title}${t.done ? ', completed' : ''}${t.unlocked ? '' : ', locked'}`);
-      b.onclick = () => { this.levels.hidden = true; this.onSelect(i); };
+      b.onclick = () => { this.levels.hidden = true; this.menu.hidden = true; this.onSelect(i); };
       return b;
     }));
     this.levels.hidden = false;
@@ -89,6 +124,7 @@ export class Hud {
     s.setProperty('--accent', theme.accent);
     s.setProperty('--panel', theme.panel);
     s.setProperty('--line', theme.line);
+    for (const k of ['c1', 'c3', 'c4']) s.setProperty(`--${k}`, theme.colors[k]); // logo rings
   }
 
   setLevel(title: string) {

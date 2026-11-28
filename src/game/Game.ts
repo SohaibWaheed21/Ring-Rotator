@@ -49,7 +49,9 @@ export class Game {
     hud.onRestart = () => this.start(this.index, true);
     hud.onNext = () => this.start(Math.min(this.index + 1, levels.length - 1));
     hud.onSelect = (i) => this.start(i);
-    hud.onMenu = () => {
+    hud.onPlay = () => { hud.hideMenu(); this.start(this.resumeIndex()); };
+    hud.onHome = () => this.showMenu();
+    hud.onLevels = () => {
       const ids = levels.map((boards) => boards[0].id);
       hud.showLevels(levels.map((boards, i) => ({
         title: boards[0].title ?? boards[0].id,
@@ -57,6 +59,14 @@ export class Game {
         unlocked: UNLOCK_ALL || save.isUnlocked(ids, i),
       })), this.index);
     };
+  }
+
+  /** The title screen. Play continues at the first unfinished level. */
+  showMenu() {
+    if (this.board) this.platform.gameplayStop();
+    this.hud.setTheme(themeFor(this.resumeIndex())); // menu colours follow the chapter the player is in
+    const done = this.levels.filter((boards) => this.save.isCompleted(boards[0].id)).length;
+    this.hud.showMenu(done ? `Continue · Level ${this.resumeIndex() + 1}` : 'Play', `${done} / ${this.levels.length} levels done`);
   }
 
   /** Where a returning player continues: the first level not yet completed. */

@@ -1,5 +1,5 @@
 // Entry point: builds the long-lived pieces (scene, HUD, platform, save), hands them to Game,
-// and starts where the player left off. `?level=N` jumps to level N (handy for testing).
+// and opens the main menu. `?level=N` skips the menu and jumps to level N (handy for testing).
 // Only original levels come in, through the registry; fixtures never do (gameplan 7.5).
 import './ui/ui.css';
 import { GAME_TITLE } from './config';
@@ -17,7 +17,8 @@ const platform = new LocalAdapter();
 platform.initialize().then(() => {
   const game = new Game(view, new Hud(document.querySelector<HTMLElement>('#ui')!), platform, LEVELS, new SaveManager());
   const asked = Number(new URLSearchParams(location.search).get('level'));
-  game.start(Number.isInteger(asked) && asked >= 1 && asked <= LEVELS.length ? asked - 1 : game.resumeIndex());
+  if (Number.isInteger(asked) && asked >= 1 && asked <= LEVELS.length) game.start(asked - 1); // straight in, no menu
+  else game.showMenu();
   view.start();
 });
 
