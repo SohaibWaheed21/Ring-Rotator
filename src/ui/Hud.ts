@@ -1,5 +1,5 @@
 // Hud: the HTML layer over the canvas. Main menu (title, play, levels, settings), top bar (level
-// select, level name, score, settings, restart), the settings panel, the level select (chapters of ten) and the level-complete overlay. Game calls
+// select, level name, score, settings, restart), the chapter title card, the settings panel, the level select (chapters of ten) and the level-complete overlay. Game calls
 // its setters and listens through the on* callbacks. Styles in ui.css, colours from the theme.
 import { CHAPTER, themeFor, type Theme } from '../render/palette';
 import { GAME_TITLE } from '../config';
@@ -8,7 +8,8 @@ import type { Settings } from '../storage/SaveManager';
 const COUNT_UP_MS = 600;
 const CONFIRM_MS = 3000;
 const CHEERS = ['Great job!', 'Awesome!', 'Super!', 'Brilliant!', 'You did it!', 'Fantastic!'];
-const CONFETTI = 60; // pieces per burst // how long "Reset progress" waits for the second tap
+const CONFETTI = 60; // pieces per burst
+const CARD_MS = 2400; // how long a chapter title card stays before fading out // how long "Reset progress" waits for the second tap
 
 /** One tile in the level select. */
 export interface LevelTile { title: string; done: boolean; unlocked: boolean; }
@@ -31,6 +32,8 @@ export class Hud {
   private readonly levels: HTMLElement;
   private readonly menu: HTMLElement;
   private readonly settings: HTMLElement;
+  private readonly card: HTMLElement;
+  private cardTimer = 0;
   private shown = 0;  // score currently displayed (counts up towards the target)
   private anim = 0;   // requestAnimationFrame id of the running count-up
 
@@ -81,6 +84,14 @@ export class Hud {
           <button class="close">Close</button>
         </div>
       </div>
+      <div class="overlay chapter-card" hidden>
+        <div class="card">
+          <p class="kicker"></p>
+          <h1></h1>
+          <div class="dots" aria-hidden="true"></div>
+          <p class="hint">Tap to start</p>
+        </div>
+      </div>
       <div class="overlay settings" hidden>
         <div class="panel">
           <h2>Settings</h2>
@@ -107,6 +118,8 @@ export class Hud {
     $('.to-levels').onclick = () => this.onLevels();
     $('.play').onclick = () => this.onPlay();
     $('.home').onclick = () => { this.levels.hidden = true; this.onHome(); };
+    this.card = $('.chapter-card');
+    this.card.onclick = () => this.hideChapter();
     this.settings = $('.settings');
     const closeSettings = () => (this.settings.hidden = true);
     $('.to-settings').onclick = $('.settings-btn').onclick = () => this.onSettings();
@@ -251,6 +264,25 @@ export class Hud {
     countUp($('.points'), c.score);
     burstConfetti($('.confetti'), c.colors);
     (c.hasNext ? this.nextBtn : $('.replay')).focus();
+  }
+
+  /** Announce a chapter (its number and theme) over the freshly built board; fades out by itself or on a tap. */
+  showChapter(n: number, theme: Theme) {
+    const $ = (sel: string) => this.card.querySelector<HTMLElement>(sel)!;
+    $('.kicker').textContent = `Chapter ${n}`;
+    $('h1').textContent = theme.name;
+    $('.dots').innerHTML = ['c1', 'c2', 'c3', 'c4', 'c5'].map((k, i) => `<i style="background:${theme.colors[k]}; animation-delay:${0.25 + i * 0.08}s"></i>`).join('');
+    this.card.classList.remove('leaving');
+    this.card.hidden = false;
+    clearTimeout(this.cardTimer);
+    this.cardTimer = window.setTimeout(() => this.hideChapter(), CARD_MS);
+  }
+
+  private hideChapter() {
+    clearTimeout(this.cardTimer);
+    if (this.card.hidden || this.card.classList.contains('leaving')) return;
+    this.card.classList.add('leaving'); // CSS fade, then hide
+    this.cardTimer = window.setTimeout(() => (this.card.hidden = true), 350);
   }
 
   hideComplete() {

@@ -130,6 +130,24 @@ button[hidden] { display: none; }
 @keyframes fall { to { transform: translate(var(--drift), 105vh) rotate(var(--spin)); } }
 @keyframes wiggle { 25% { transform: rotate(-6deg) scale(1.1); } 75% { transform: rotate(6deg) scale(1.1); } }
 
+/* Chapter title card: the chapter's backdrop, its name, its colours bouncing in. */
+.overlay.chapter-card { background: var(--backdrop); backdrop-filter: none; cursor: pointer; }
+.overlay.chapter-card.leaving { animation: fade-out 0.35s ease-in forwards; }
+.chapter-card .card { text-align: center; animation: pop-in 0.5s cubic-bezier(0.3, 1.6, 0.6, 1); }
+.chapter-card .kicker { margin: 0; font-size: 22px; letter-spacing: 3px; text-transform: uppercase; opacity: 0.75; }
+.chapter-card h1 { margin: 6px 0 18px; font-size: clamp(44px, 10vw, 72px); text-shadow: 0 5px 0 var(--panel); }
+.chapter-card .dots { display: flex; justify-content: center; gap: 12px; }
+.chapter-card .dots i {
+  width: 26px; height: 26px;
+  border: 3px solid var(--line);
+  border-radius: 50%;
+  animation: bounce-in 0.5s cubic-bezier(0.3, 1.8, 0.6, 1) backwards;
+}
+.chapter-card .hint { margin: 22px 0 0; font-size: 15px; opacity: 0.6; }
+@keyframes fade-out { to { opacity: 0; } }
+@keyframes bounce-in { from { transform: translateY(-40px) scale(0.3); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .chapter-card .card, .chapter-card .dots i { animation: none; } }
+
 /* Settings: big on/off switches (a real checkbox underneath, so keyboards and screen readers work). */
 .switches { display: flex; flex-direction: column; gap: 12px; margin: 14px 0 22px; min-width: 260px; }
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 24px; font-size: 20px; cursor: pointer; pointer-events: auto; }

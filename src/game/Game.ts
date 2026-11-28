@@ -92,6 +92,7 @@ export class Game {
     const theme = themeFor(index);
     useTheme(theme); // before the board is built: its materials read the palette
     this.hud.setTheme(theme);
+    if (!sameBoard && index % CHAPTER === 0 && !this.save.isCompleted(boards[0].id)) this.hud.showChapter(index / CHAPTER + 1, theme); // first visit to a chapter
     this.engine = new Engine(level);
     this.board = new BoardView(this.view.scene, this.engine, this.fx);
     this.score.reset();
