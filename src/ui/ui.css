@@ -97,6 +97,39 @@ button[hidden] { display: none; }
 .swatch i { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--line); margin-right: -4px; }
 .chapter.locked { filter: grayscale(0.8); opacity: 0.6; }
 
+/* Level complete: cheer, big counting score, best badge, confetti. */
+.complete .panel { min-width: 280px; }
+.complete h2 { font-size: 38px; }
+.complete .level-name { margin: 0 0 6px; font-size: 16px; }
+.complete .final { margin: 0; display: flex; align-items: baseline; justify-content: center; gap: 8px; opacity: 1; }
+.complete .points { font-size: 56px; line-height: 1.1; color: var(--accent); font-variant-numeric: tabular-nums; text-shadow: 0 3px 0 var(--line); }
+.complete .unit { font-size: 18px; opacity: 0.7; }
+.complete .badge {
+  display: inline-block;
+  margin: 8px 0 6px;
+  padding: 3px 14px;
+  border: 2px solid var(--line);
+  border-radius: 999px;
+  font-size: 15px;
+  opacity: 1;
+}
+.complete .badge.new { background: #ffc928; animation: wiggle 0.6s 0.9s ease-in-out 2; }
+.complete .chapter-note { margin: 4px 0 0; color: var(--accent); font-size: 18px; opacity: 1; }
+.complete .chapter-note:empty { display: none; }
+.complete .actions { display: flex; justify-content: center; gap: 10px; margin-top: 18px; }
+.complete .actions button { margin: 0; font-size: 20px; }
+.complete .next { font-size: 22px; padding: 8px 22px; }
+.confetti { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.confetti i {
+  position: absolute;
+  top: -20px;
+  width: 10px; height: 16px;
+  border-radius: 3px;
+  animation: fall linear forwards;
+}
+@keyframes fall { to { transform: translate(var(--drift), 105vh) rotate(var(--spin)); } }
+@keyframes wiggle { 25% { transform: rotate(-6deg) scale(1.1); } 75% { transform: rotate(6deg) scale(1.1); } }
+
 /* Settings: big on/off switches (a real checkbox underneath, so keyboards and screen readers work). */
 .switches { display: flex; flex-direction: column; gap: 12px; margin: 14px 0 22px; min-width: 260px; }
 .switch { display: flex; align-items: center; justify-content: space-between; gap: 24px; font-size: 20px; cursor: pointer; pointer-events: auto; }

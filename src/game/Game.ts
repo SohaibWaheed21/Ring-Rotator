@@ -12,7 +12,7 @@ import type { PlatformAdapter } from '../platform/PlatformAdapter';
 import type { SaveManager } from '../storage/SaveManager';
 import { Score } from './Score';
 import { UNLOCK_ALL } from '../config';
-import { themeFor, useTheme } from '../render/palette';
+import { CHAPTER, themeFor, useTheme } from '../render/palette';
 
 const BUZZ_GAP_MS = 250; // a locked ring reports on every drag step; buzz once, not continuously
 const VIEW_MARGIN = 1.2; // room around the board for the HUD and departing rings
@@ -121,7 +121,16 @@ export class Game {
       this.platform.gameplayStop();
       const best = this.save.best(this.level.id);
       this.save.complete(this.level.id, this.score.total);
-      this.hud.showComplete(this.score.total, best, this.index < this.levels.length - 1);
+      const hasNext = this.index < this.levels.length - 1;
+      const theme = themeFor(this.index);
+      this.hud.showComplete({
+        level: `Level ${this.index + 1} · ${this.level.title ?? this.level.id}`,
+        score: this.score.total,
+        best,
+        hasNext,
+        unlocked: hasNext && (this.index + 1) % CHAPTER === 0 ? `Chapter ${(this.index + 1) / CHAPTER + 1}` : undefined,
+        colors: ['c1', 'c2', 'c3', 'c4', 'c5'].map((k) => theme.colors[k]),
+      });
     }
   }
 

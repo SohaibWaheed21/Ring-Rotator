@@ -6,7 +6,9 @@ import { GAME_TITLE } from '../config';
 import type { Settings } from '../storage/SaveManager';
 
 const COUNT_UP_MS = 600;
-const CONFIRM_MS = 3000; // how long "Reset progress" waits for the second tap
+const CONFIRM_MS = 3000;
+const CHEERS = ['Great job!', 'Awesome!', 'Super!', 'Brilliant!', 'You did it!', 'Fantastic!'];
+const CONFETTI = 60; // pieces per burst // how long "Reset progress" waits for the second tap
 
 /** One tile in the level select. */
 export interface LevelTile { title: string; done: boolean; unlocked: boolean; }
@@ -25,7 +27,6 @@ export class Hud {
   private readonly levelEl: HTMLElement;
   private readonly scoreEl: HTMLElement;
   private readonly overlay: HTMLElement;
-  private readonly finalEl: HTMLElement;
   private readonly nextBtn: HTMLButtonElement;
   private readonly levels: HTMLElement;
   private readonly menu: HTMLElement;
@@ -58,11 +59,18 @@ export class Hud {
         <button class="restart" aria-label="Restart level">&#8635;</button>
       </div>
       <div class="overlay complete" hidden>
+        <div class="confetti" aria-hidden="true"></div>
         <div class="panel">
-          <h2>Level complete</h2>
-          <p class="final"></p>
-          <button class="replay">Replay</button>
-          <button class="next">Next</button>
+          <h2></h2>
+          <p class="level-name"></p>
+          <p class="final"><span class="points">0</span><span class="unit">points</span></p>
+          <p class="badge"></p>
+          <p class="chapter-note"></p>
+          <div class="actions">
+            <button class="to-levels-2" aria-label="Level select">&#9776;</button>
+            <button class="replay" aria-label="Replay level">&#8635;</button>
+            <button class="next">Next &#9654;</button>
+          </div>
         </div>
       </div>
       <div class="overlay levels" hidden>
@@ -88,9 +96,9 @@ export class Hud {
     this.levelEl = $('.level');
     this.scoreEl = $('.score');
     this.overlay = $('.overlay.complete');
-    this.finalEl = $('.final');
     $('.restart').onclick = () => this.onRestart();
     $('.replay').onclick = () => this.onRestart();
+    $('.to-levels-2').onclick = () => this.onLevels();
     this.nextBtn = $('.next') as HTMLButtonElement;
     this.nextBtn.onclick = () => this.onNext();
     this.levels = $('.levels');
@@ -227,15 +235,50 @@ export class Hud {
   }
 
   /** `hasNext` false on the last level (the Next button hides). */
-  showComplete(score: number, best: number, hasNext: boolean) {
-    this.finalEl.textContent = score >= best ? `Score ${score} (best!)` : `Score ${score} · Best ${best}`;
-    this.overlay.querySelector('h2')!.textContent = hasNext ? 'Level complete' : 'All levels complete!';
-    this.nextBtn.hidden = !hasNext;
+  /**
+   * The level-complete celebration. `best` is the best score before this run; `unlocked` names a
+   * chapter this win opens (finishing a chapter's last level), if any.
+   */
+  showComplete(c: { level: string; score: number; best: number; hasNext: boolean; unlocked?: string; colors: string[] }) {
+    const $ = (sel: string) => this.overlay.querySelector<HTMLElement>(sel)!;
+    $('h2').textContent = c.hasNext ? CHEERS[Math.floor(Math.random() * CHEERS.length)] : 'You finished every level!';
+    $('.level-name').textContent = c.level;
+    $('.badge').textContent = c.score > c.best ? 'New best!' : `Best ${c.best}`;
+    $('.badge').classList.toggle('new', c.score > c.best);
+    $('.chapter-note').textContent = c.unlocked ? `${c.unlocked} unlocked!` : '';
+    this.nextBtn.hidden = !c.hasNext;
     this.overlay.hidden = false;
-    (hasNext ? this.nextBtn : this.overlay.querySelector<HTMLButtonElement>('.replay')!).focus();
+    countUp($('.points'), c.score);
+    burstConfetti($('.confetti'), c.colors);
+    (c.hasNext ? this.nextBtn : $('.replay')).focus();
   }
 
   hideComplete() {
     this.overlay.hidden = true;
+  }
+}
+
+/** Count a number up to `to` with an ease-out (instant when the player prefers reduced motion). */
+function countUp(el: HTMLElement, to: number) {
+  const t0 = performance.now();
+  const ms = matchMedia('(prefers-reduced-motion: reduce)').matches ? 0 : 900;
+  const tick = (now: number) => {
+    const k = ms ? Math.min(1, (now - t0) / ms) : 1;
+    el.textContent = String(Math.round(to * (1 - (1 - k) ** 3)));
+    if (k < 1) requestAnimationFrame(tick);
+  };
+  tick(t0);
+}
+
+/** Paper confetti in the theme's ring colours, falling once (CSS animation; skipped for reduced motion). */
+function burstConfetti(box: HTMLElement, colors: string[]) {
+  box.replaceChildren();
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+  for (let i = 0; i < CONFETTI; i++) {
+    const p = document.createElement('i');
+    p.style.cssText = `left:${Math.random() * 100}%; background:${colors[i % colors.length]};` +
+      `animation-delay:${Math.random() * 0.6}s; animation-duration:${1.8 + Math.random() * 1.4}s;` +
+      `--spin:${Math.random() > 0.5 ? '' : '-'}${360 + Math.random() * 720}deg; --drift:${(Math.random() - 0.5) * 160}px;`;
+    box.append(p);
   }
 }
