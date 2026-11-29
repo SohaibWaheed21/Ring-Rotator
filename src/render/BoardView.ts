@@ -11,7 +11,9 @@ import { contactAngle, type Engine } from '../engine/Engine';
 import { createRingMesh } from './RingMesh';
 import { createPinMesh, type Held } from './PinMesh';
 import { createBarMesh, createClampMesh } from './BarMesh';
-import { createMaterial, outline, setGrabbed, sharedMaterial } from './Materials';
+import { createMaterial, createRingMaterial, outline, setGrabbed, sharedMaterial } from './Materials';
+import { createRingDecor } from './RingDecor';
+import { THEME } from './palette';
 import { SHATTER_TIME, type Effects } from './Effects';
 
 interface RingView { mesh: Mesh; mat: StandardMaterial; shakeAt: number; }
@@ -35,9 +37,14 @@ export class BoardView {
   constructor(private readonly scene: Scene, private readonly engine: Engine, private readonly fx: Effects) {
     for (const def of engine.rings.values()) {
       const mesh = createRingMesh(def.id, def, scene);
-      const mat = createMaterial(scene, def.color); // own material, so highlighting one ring leaves others alone
+      const mat = createRingMaterial(scene, def.color); // own material, so highlighting one ring leaves others alone
       mesh.material = mat;
       outline(mesh);
+      const decor = createRingDecor(def, engine.pins.filter((p) => p.owner === def.id).map((p) => p.attach), scene);
+      if (decor) {
+        decor.parent = mesh; // turns and departs with the ring, disposed with it
+        outline(decor, THEME.finish === 'ice' ? 1.1 : undefined); // thin crystals: a fine line, or the outline swallows them
+      }
       mesh.position.set(def.cx, def.cy, 0);
       this.rings.set(def.id, { mesh, mat, shakeAt: -Infinity });
     }
@@ -130,8 +137,8 @@ export class BoardView {
     this.rings.delete(id);
     this.departing.delete(id);
     for (const p of this.engine.pins) if (p.owner === id) this.pins.delete(p.id);
-    r.mesh.dispose(); // also disposes its child pins
-    r.mat.dispose();
+    r.mesh.dispose(); // also disposes its child pins and decorations
+    r.mat.dispose(); // keeps textures: the finish texture is shared
   }
 
   private update() {

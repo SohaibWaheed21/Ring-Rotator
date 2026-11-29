@@ -15,7 +15,7 @@ const view = new SceneManager(document.querySelector<HTMLCanvasElement>('#game')
 
 const platform = new LocalAdapter();
 platform.initialize().then(() => {
-  const game = new Game(view, new Hud(document.querySelector<HTMLElement>('#ui')!), platform, LEVELS, new SaveManager());
+  const game = new Game(view, new Hud(document.querySelector<HTMLElement>('#ui')!, document.querySelector<HTMLElement>('.frame')!), platform, LEVELS, new SaveManager());
   const asked = Number(new URLSearchParams(location.search).get('level'));
   if (Number.isInteger(asked) && asked >= 1 && asked <= LEVELS.length) game.start(asked - 1); // straight in, no menu
   else game.showMenu();

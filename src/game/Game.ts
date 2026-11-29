@@ -16,6 +16,7 @@ import { CHAPTER, themeFor, useTheme } from '../render/palette';
 
 const BUZZ_GAP_MS = 250; // a locked ring reports on every drag step; buzz once, not continuously
 const VIEW_MARGIN = 1.2; // room around the board for the HUD and departing rings
+const FRAMED_MARGIN = 1.35; // themes with decorated edges (bushes, ice) take about a tenth of each side
 
 export class Game {
   private index = 0;
@@ -99,7 +100,7 @@ export class Game {
     this.hud.setLevel(`${index + 1} · ${level.title ?? level.id}`);
     this.hud.setScore(0, true);
     this.hud.hideComplete();
-    this.fitView(level);
+    this.fitView(level, theme.frame ? FRAMED_MARGIN : VIEW_MARGIN);
     this.platform.gameplayStart();
   }
 
@@ -143,10 +144,10 @@ export class Game {
     navigator.vibrate?.(ms);
   }
 
-  private fitView({ rings, bars = [] }: LevelDef) {
+  private fitView({ rings, bars = [] }: LevelDef, margin: number) {
     const xs = [...rings.flatMap((r) => [r.cx - r.r - r.tube, r.cx + r.r + r.tube]), ...bars.flatMap((b) => b.points.map((p) => p[0]))];
     const ys = [...rings.flatMap((r) => [r.cy - r.r - r.tube, r.cy + r.r + r.tube]), ...bars.flatMap((b) => b.points.map((p) => p[1]))];
     const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    this.view.fit((minX + maxX) / 2, (minY + maxY) / 2, (Math.max(maxX - minX, maxY - minY) / 2) * VIEW_MARGIN);
+    this.view.fit((minX + maxX) / 2, (minY + maxY) / 2, (Math.max(maxX - minX, maxY - minY) / 2) * margin);
   }
 }

@@ -1,15 +1,18 @@
 // Themes (docs/ui-plan.md): one per ten levels. A theme sets the backdrop, the UI colours, the
 // outline colour, and the colour behind every palette key that level files use (c1..c5, pin,
 // clamp, rod). Kept free of Babylon so the dev editor can draw with the same colours.
+import { BUSHES, ICE_BLOCKS, type Frame } from '../ui/frames';
 
 export interface Theme {
   name: string;
   backdrop: string; // CSS background behind the board (the canvas is transparent)
+  frame?: Frame;    // decorated screen edges (src/ui/frames.ts), swaying in the breeze
   text: string;     // HUD text
   accent: string;   // highlights: completed levels, focus
   panel: string;    // button and panel fill
   line: string;     // button and panel border
   outline: string;  // outline around every board piece
+  finish: 'plastic' | 'wood' | 'ice'; // ring surface and decorations (Materials.ts, RingDecor.ts)
   colors: Record<string, string>;
 }
 
@@ -17,7 +20,7 @@ export interface Theme {
 const BRAND: Theme = {
   name: 'Sunny Sky', // shown to players; "Brand" in the plan
   backdrop: 'radial-gradient(circle, #ffffff66 2.5px, transparent 3px) 0 0 / 32px 32px, linear-gradient(#9fd8ff, #d4f4e4)',
-  text: '#23264a', accent: '#ff4f8b', panel: '#ffffff', line: '#23264a', outline: '#23264a',
+  text: '#23264a', accent: '#ff4f8b', panel: '#ffffff', line: '#23264a', outline: '#23264a', finish: 'plastic',
   colors: {
     c1: '#ff8a1f', // tangerine
     c2: '#2fc56a', // grass green
@@ -30,8 +33,58 @@ const BRAND: Theme = {
   },
 };
 
-/** One entry per chapter of ten levels; Forest, Ice and more get added here. */
-export const THEMES: Theme[] = [BRAND];
+/** A tiling SVG pattern as a CSS background layer (inline, so no image files to load). */
+const tile = (size: number, svg: string) =>
+  `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' width='${size}' height='${size}'>${svg}</svg>`)}") 0 0 / ${size}px ${size}px`;
+
+/** Chapter 2 (levels 11-20): leafy greens with drifting leaves; painted wooden rings with leafy sprigs. */
+const FOREST: Theme = {
+  name: 'Whispering Woods',
+  frame: BUSHES,
+  backdrop: `${tile(96, `<g fill='#3f8f4a' fill-opacity='.22'>
+    <path d='M14 30c7-12 21-12 28 0c-7 12-21 12-28 0z' transform='rotate(-30 28 30)'/>
+    <path d='M58 74c6-10 18-10 24 0c-6 10-18 10-24 0z' transform='rotate(40 70 74)'/>
+    <path d='M70 18c4-7 12-7 16 0c-4 7-12 7-16 0z' transform='rotate(-70 78 18)'/></g>`)}, linear-gradient(#dff5c9, #a9dc9c)`,
+  text: '#1f3a24', accent: '#ff7a2f', panel: '#fffdf4', line: '#1f3a24', outline: '#1f3a24', finish: 'wood',
+  colors: {
+    c1: '#ff7a2f', // fox orange
+    c2: '#e63950', // wild berry
+    c3: '#8b5cf6', // violet bloom
+    c4: '#2f8cff', // bluebird
+    c5: '#ffd23f', // sunflower
+    pin: '#fff7e3', // cream collars
+    clamp: '#3b2a1e', // dark wood
+    rod: '#9a7350', // wooden rods
+    decor: '#3fa34d', // leaves on the rings
+    wood: '#b07a4a', // bare wood inside the paint (shatter chunks)
+  },
+};
+
+/** Chapter 3 (levels 21-30): frosty blues with snowflakes; glassy frosted rings with ice crystals. */
+const ICE: Theme = {
+  name: 'Frosty Peaks',
+  frame: ICE_BLOCKS,
+  backdrop: `${tile(110, `<g stroke='#ffffff' stroke-opacity='.6' stroke-width='2' stroke-linecap='round' fill='none'>
+    <path d='M30 16v28M17.9 23l24.2 14M17.9 37l24.2-14'/>
+    <path d='M82 66v20M73.3 71l17.4 10M73.3 81l17.4-10'/></g>
+    <g fill='#ffffff' fill-opacity='.55'><circle cx='78' cy='22' r='2.5'/><circle cx='24' cy='86' r='2'/><circle cx='54' cy='52' r='1.6'/></g>`)}, linear-gradient(#eef8ff, #c4d8ff)`,
+  text: '#1d2b55', accent: '#3a7bff', panel: '#ffffff', line: '#1d2b55', outline: '#1d2b55', finish: 'ice',
+  colors: {
+    c1: '#ff5d8f', // rosy pink
+    c2: '#3a7bff', // glacier blue
+    c3: '#7b4dff', // aurora violet
+    c4: '#00b39f', // icy teal
+    c5: '#ff9f1c', // warm mitten orange
+    pin: '#ffffff', // snow-white collars
+    clamp: '#1d2b55', // deep navy
+    rod: '#9db4d6', // frosted steel
+    decor: '#8fd0f5', // ice crystals on the rings
+    ice: '#e6f6ff', // clear ice (shatter chunks)
+  },
+};
+
+/** One entry per chapter of ten levels, in order; add new themes here. */
+export const THEMES: Theme[] = [BRAND, FOREST, ICE];
 
 /** Levels per chapter; each chapter has one theme. */
 export const CHAPTER = 10;

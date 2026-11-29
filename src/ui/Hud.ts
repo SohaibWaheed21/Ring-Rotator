@@ -4,6 +4,8 @@
 import { CHAPTER, themeFor, type Theme } from '../render/palette';
 import { GAME_TITLE } from '../config';
 import type { Settings } from '../storage/SaveManager';
+import { frameLayers } from './frames';
+import { Breeze } from './Breeze';
 
 const COUNT_UP_MS = 600;
 const CONFIRM_MS = 3000;
@@ -37,11 +39,15 @@ export class Hud {
   private shown = 0;  // score currently displayed (counts up towards the target)
   private anim = 0;   // requestAnimationFrame id of the running count-up
 
-  constructor(root: HTMLElement) {
+  private readonly breeze: Breeze;
+
+  /** `frame`: the decorated screen edges behind the board (index.html), moved by the breeze. */
+  constructor(root: HTMLElement, frame: HTMLElement) {
     // Logo: three interlocked open rings, each slowly turning (outline stroke under a colour stroke).
     const ring = (cx: number, cy: number, c: string, s: string, dir = 'normal') =>
       `<g class="spin" style="--c: var(${c}); --s: ${s}; --dir: ${dir}"><circle class="ol" cx="${cx}" cy="${cy}" r="34"/><circle cx="${cx}" cy="${cy}" r="34"/></g>`;
     root.innerHTML = `
+      <div class="breeze" aria-hidden="true"></div>
       <div class="overlay menu" hidden>
         <div class="title">
           <svg class="logo" viewBox="0 0 200 160" aria-hidden="true">
@@ -104,6 +110,7 @@ export class Hud {
         </div>
       </div>`;
     const $ = (sel: string) => root.querySelector<HTMLElement>(sel)!;
+    this.breeze = new Breeze($('.breeze'), frame);
     this.levelEl = $('.level');
     this.scoreEl = $('.score');
     this.overlay = $('.overlay.complete');
@@ -162,6 +169,7 @@ export class Hud {
 
   /** Show the main menu. `play` labels the play button; `progress` is the line under it. */
   showMenu(play: string, progress: string) {
+    this.breeze.set(null); // the menu covers the board; no gusts behind it
     this.menu.querySelector('.play')!.textContent = play;
     this.menu.querySelector('.progress')!.textContent = progress;
     this.overlay.hidden = true;
@@ -222,6 +230,9 @@ export class Hud {
   setTheme(theme: Theme) {
     const s = document.documentElement.style;
     s.setProperty('--backdrop', theme.backdrop);
+    s.setProperty('--frame', theme.frame ? frameLayers(theme.frame) : 'none');
+    for (const side of ['top', 'bottom', 'left', 'right'] as const) s.setProperty(`--frame-${side}`, theme.frame?.[side] ?? 'none');
+    this.breeze.set(theme.frame && theme.finish !== 'plastic' ? theme.finish : null);
     s.setProperty('--text', theme.text);
     s.setProperty('--accent', theme.accent);
     s.setProperty('--panel', theme.panel);

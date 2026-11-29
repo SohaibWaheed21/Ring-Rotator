@@ -1,11 +1,14 @@
 // Materials: the glossy "toy plastic" look (docs/ui-plan.md). A bright colour lit by the one key
 // light (so tubes still read as round), a soft highlight, and a dark outline around every board
-// piece, like a picture book. Colours come from the active theme (palette.ts).
+// piece, like a picture book. Colours come from the active theme (palette.ts); rings also take
+// the theme's finish (painted wood, frosted ice).
 import '@babylonjs/core/Rendering/outlineRenderer'; // registers mesh.renderOutline
 import type { Scene } from '@babylonjs/core/scene';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
 import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
+import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
+import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { PALETTE, THEME } from './palette';
 
 const GLOW = 0.5;          // self-lit share of the colour: keeps the shadow side bright, never muddy
@@ -22,16 +25,94 @@ export function createMaterial(scene: Scene, colorKey: string) {
   return m;
 }
 
+/**
+ * A ring's material in the theme's finish. Wood: painted toy wood (grain darkens the paint).
+ * Ice: pale and glassy with sharp glints and frost streaks that add light on top.
+ */
+export function createRingMaterial(scene: Scene, colorKey: string) {
+  const m = createMaterial(scene, colorKey);
+  if (THEME.finish === 'plastic') return m;
+  const tex = finishTexture(scene, THEME.finish); // shared by every ring: never dispose it with a ring
+  if (THEME.finish === 'wood') {
+    m.diffuseTexture = tex;
+    m.emissiveColor = m.diffuseColor.scale(0.38); // less self-light, so the grain shows
+    m.specularColor = new Color3(0.2, 0.2, 0.2);  // painted wood: soft sheen, not plastic shine
+    m.specularPower = 16;
+  } else {
+    m.diffuseColor = Color3.Lerp(m.diffuseColor, Color3.White(), 0.3); // frosted: paler
+    m.emissiveColor = m.diffuseColor.scale(GLOW);
+    m.emissiveTexture = tex; // additive: frost streaks glow white
+    m.specularColor = Color3.White();
+    m.specularPower = 90; // small, sharp glints like ice
+  }
+  return m;
+}
+
+const textures = new WeakMap<Scene, Map<string, DynamicTexture>>();
+
+/** The pattern of a finish, drawn once per scene: u goes around the tube, v along it. */
+function finishTexture(scene: Scene, finish: 'wood' | 'ice') {
+  let byFinish = textures.get(scene);
+  if (!byFinish) textures.set(scene, (byFinish = new Map()));
+  let tex = byFinish.get(finish);
+  if (tex) return tex;
+  const W = 64, H = 256;
+  tex = new DynamicTexture(`finish-${finish}`, { width: W, height: H }, scene, true);
+  const g = tex.getContext() as CanvasRenderingContext2D;
+  let seed = 7;
+  const rnd = () => ((seed = (seed * 16807) % 2147483647) / 2147483647); // fixed pattern every time
+  if (finish === 'wood') {
+    // Grain lines along the tube (constant u, gently wavy), a few darker, plus two knots.
+    g.fillStyle = '#ffffff';
+    g.fillRect(0, 0, W, H);
+    for (let i = 0; i < 16; i++) {
+      const x0 = rnd() * W, amp = 0.5 + rnd() * 1.5, k = 1 + Math.floor(rnd() * 2);
+      g.strokeStyle = `rgba(60, 35, 10, ${0.1 + rnd() * 0.18})`;
+      g.lineWidth = 1.5 + rnd() * 2.5;
+      g.beginPath();
+      for (let y = 0; y <= H; y += 8) g.lineTo(x0 + amp * Math.sin((2 * Math.PI * k * y) / H), y); // periodic: tiles along v
+      g.stroke();
+    }
+    for (const [x, y] of [[20, 70], [44, 190]]) {
+      g.strokeStyle = 'rgba(60, 35, 10, 0.35)';
+      g.lineWidth = 1.5;
+      for (const s of [3, 6, 9]) { g.beginPath(); g.ellipse(x, y, s * 0.6, s * 1.6, 0, 0, 2 * Math.PI); g.stroke(); }
+    }
+  } else {
+    // Frost: black (adds nothing) with thin white streaks and sparkles (added as light).
+    g.fillStyle = '#000000';
+    g.fillRect(0, 0, W, H);
+    g.strokeStyle = 'rgba(255, 255, 255, 0.55)';
+    g.lineCap = 'round';
+    for (let i = 0; i < 14; i++) {
+      const x = rnd() * W, y = rnd() * H, len = 6 + rnd() * 16, a = rnd() * Math.PI;
+      g.lineWidth = 0.8 + rnd() * 1.4;
+      g.beginPath();
+      g.moveTo(x, y);
+      g.lineTo(x + len * Math.cos(a), y + len * Math.sin(a));
+      g.stroke();
+    }
+    g.fillStyle = 'rgba(255, 255, 255, 0.9)';
+    for (let i = 0; i < 26; i++) { g.beginPath(); g.arc(rnd() * W, rnd() * H, 0.6 + rnd() * 1.4, 0, 2 * Math.PI); g.fill(); }
+  }
+  tex.update();
+  tex.wrapU = tex.wrapV = Texture.WRAP_ADDRESSMODE;
+  tex.vScale = 4; // v runs along the tube: about one repeat per 100 units on a standard ring
+  // shortcut: one repeat count for all rings, so the pattern is stretched on the big nest ring; per-ring textures if it shows
+  byFinish.set(finish, tex);
+  return tex;
+}
+
 /** Brighten a material made by createMaterial while its piece is held, or restore it. */
 export function setGrabbed(m: StandardMaterial, on: boolean) {
   m.emissiveColor = m.diffuseColor.scale(on ? GLOW_GRABBED : GLOW);
 }
 
-/** Draw the theme's outline around a mesh. */
-export function outline(m: AbstractMesh) {
+/** Draw the theme's outline around a mesh (`width` in world units). */
+export function outline(m: AbstractMesh, width = OUTLINE_WIDTH) {
   m.renderOutline = true;
   m.outlineColor = Color3.FromHexString(THEME.outline);
-  m.outlineWidth = OUTLINE_WIDTH;
+  m.outlineWidth = width;
 }
 
 const shared = new WeakMap<Scene, Map<string, StandardMaterial>>();

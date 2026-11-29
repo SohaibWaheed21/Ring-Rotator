@@ -1,11 +1,12 @@
 /* HUD and overlay styles, drawn over the canvas. Colours come from the level's theme:
    Hud.setTheme sets --backdrop, --text, --accent, --panel and --line (src/render/palette.ts).
    Look: chunky, rounded and friendly (a kids' game, docs/ui-plan.md). */
-:root { --text: #23264a; --accent: #ff4f8b; --panel: #ffffff; --line: #23264a; }
+:root { --text: #23264a; --accent: #ff4f8b; --panel: #ffffff; --line: #23264a; --fs: clamp(48px, 10vmin, 96px); /* frame thickness */ }
 
 #ui {
   position: fixed;
   inset: 0;
+  z-index: 2; /* above the board canvas (z-index 1) */
   pointer-events: none; /* let drags reach the canvas; buttons opt back in */
   font: 800 18px/1.2 ui-rounded, 'Arial Rounded MT Bold', 'Trebuchet MS', system-ui, sans-serif;
   color: var(--text);
@@ -24,6 +25,12 @@
   border-radius: 999px;
   padding: 6px 14px;
 }
+@media (max-width: 420px) { /* compact top bar on phones */
+  .hud { gap: 6px; padding: 10px; }
+  .hud button { padding: 6px 10px; }
+  .hud .level, .hud .score { padding: 5px 10px; font-size: 15px; }
+}
+.hud .level { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line on narrow phones */
 .hud .score { margin-left: auto; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: center; }
 
 button {
@@ -130,8 +137,66 @@ button[hidden] { display: none; }
 @keyframes fall { to { transform: translate(var(--drift), 105vh) rotate(var(--spin)); } }
 @keyframes wiggle { 25% { transform: rotate(-6deg) scale(1.1); } 75% { transform: rotate(6deg) scale(1.1); } }
 
+/* Frame: the theme's decorated screen edges (src/ui/frames.ts), behind the board. */
+.frame { position: fixed; inset: 0; pointer-events: none; }
+.frame i { position: absolute; }
+.frame .top { top: 0; left: 0; right: 0; height: var(--fs); background: var(--frame-top) left top / auto 100% repeat-x; }
+.frame .bottom { bottom: 0; left: 0; right: 0; height: var(--fs); background: var(--frame-bottom) left bottom / auto 100% repeat-x; }
+.frame .left { left: 0; top: 0; bottom: 0; width: var(--fs); background: var(--frame-left) left top / 100% auto repeat-y; }
+.frame .right { right: 0; top: 0; bottom: 0; width: var(--fs); background: var(--frame-right) right top / 100% auto repeat-y; }
+
+/* Breeze (src/ui/Breeze.ts): bushes sway (the hedge slides back and forth along each edge), ice blocks
+   shiver; --dir is the wind direction. Background moves, not transforms: transformed edge layers showed a
+   faint compositing line along the inner edge. */
+.frame.gust[data-kind='wood'] .top, .frame.gust[data-kind='wood'] .bottom { animation: sway-x 2.6s ease-in-out; }
+.frame.gust[data-kind='wood'] .left, .frame.gust[data-kind='wood'] .right { animation: sway-y 2.6s ease-in-out; }
+.frame.gust[data-kind='ice'] .top, .frame.gust[data-kind='ice'] .bottom { animation: shiver-x 0.16s linear 15; }
+.frame.gust[data-kind='ice'] .left, .frame.gust[data-kind='ice'] .right { animation: shiver-y 0.16s linear 15; }
+@keyframes sway-x {
+  20% { background-position-x: calc(var(--dir) * 14px); }
+  45% { background-position-x: calc(var(--dir) * -7px); }
+  70% { background-position-x: calc(var(--dir) * 4px); }
+}
+@keyframes sway-y {
+  20% { background-position-y: calc(var(--dir) * 14px); }
+  45% { background-position-y: calc(var(--dir) * -7px); }
+  70% { background-position-y: calc(var(--dir) * 4px); }
+}
+@keyframes shiver-x { 25% { background-position-x: calc(var(--dir) * 2.5px); } 75% { background-position-x: calc(var(--dir) * -2px); } }
+@keyframes shiver-y { 25% { background-position-y: calc(var(--dir) * 2.5px); } 75% { background-position-y: calc(var(--dir) * -2px); } }
+
+.breeze { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
+.breeze i { position: absolute; left: 50%; animation: blow linear forwards; opacity: 0; }
+.breeze .streak { height: 3px; border-radius: 3px; background: linear-gradient(90deg, transparent, rgba(255, 255, 255, 0.75), transparent); }
+.breeze[data-kind='ice'] .streak { height: 4px; background: linear-gradient(90deg, transparent, rgba(240, 250, 255, 0.95), transparent); }
+.breeze .leaf {
+  width: 16px; height: 9px;
+  background: #4cb35a;
+  border: 2px solid #1f3a24;
+  border-radius: 0 80% 0 80%;
+  animation-name: tumble;
+  animation-timing-function: ease-in-out;
+}
+.breeze .flake {
+  width: calc(var(--size) * 1px); height: calc(var(--size) * 1px);
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 4px #fff;
+}
+@keyframes blow {
+  from { transform: translateX(calc(-50% - var(--dir) * 70vw)); opacity: 0; }
+  15%, 85% { opacity: 1; }
+  to { transform: translateX(calc(-50% + var(--dir) * 70vw)) translateY(var(--rise, 0px)); opacity: 0; }
+}
+@keyframes tumble {
+  from { transform: translateX(calc(-50% - var(--dir) * 70vw)) rotate(0); opacity: 0; }
+  10%, 90% { opacity: 1; }
+  50% { transform: translateX(-50%) translateY(calc(var(--rise) * -0.5)) rotate(calc(var(--dir) * 400deg)); }
+  to { transform: translateX(calc(-50% + var(--dir) * 70vw)) translateY(var(--rise)) rotate(calc(var(--dir) * 800deg)); opacity: 0; }
+}
+
 /* Chapter title card: the chapter's backdrop, its name, its colours bouncing in. */
-.overlay.chapter-card { background: var(--backdrop); backdrop-filter: none; cursor: pointer; }
+.overlay.chapter-card { background: var(--frame), var(--backdrop); backdrop-filter: none; cursor: pointer; }
 .overlay.chapter-card.leaving { animation: fade-out 0.35s ease-in forwards; }
 .chapter-card .card { text-align: center; animation: pop-in 0.5s cubic-bezier(0.3, 1.6, 0.6, 1); }
 .chapter-card .kicker { margin: 0; font-size: 22px; letter-spacing: 3px; text-transform: uppercase; opacity: 0.75; }
@@ -177,7 +242,7 @@ button[hidden] { display: none; }
 .panel .done { margin-left: 0; background: var(--accent); color: #fff; }
 
 /* Main menu: the theme's backdrop, logo, title and big buttons. */
-.overlay.menu { background: var(--backdrop); backdrop-filter: none; }
+.overlay.menu { background: var(--frame), var(--backdrop); backdrop-filter: none; }
 .title { display: flex; flex-direction: column; align-items: center; gap: 14px; animation: pop-in 0.4s cubic-bezier(0.3, 1.6, 0.6, 1); }
 .title h1 {
   margin: -8px 0 10px;
