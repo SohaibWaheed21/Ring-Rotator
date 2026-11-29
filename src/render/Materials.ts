@@ -12,13 +12,14 @@ import { Texture } from '@babylonjs/core/Materials/Textures/texture';
 import { PALETTE, THEME } from './palette';
 
 const GLOW = 0.5;          // self-lit share of the colour: keeps the shadow side bright, never muddy
-const GLOW_GRABBED = 0.75; // brighter while the player holds the piece
+const GRAB_GLOW = 0.25;    // extra self-light while the player holds the piece
 const OUTLINE_WIDTH = 2.6; // world units (a ring tube is 12 thick)
 
 /** Glossy plastic in a palette colour. */
 export function createMaterial(scene: Scene, colorKey: string) {
   const m = new StandardMaterial(colorKey, scene);
   m.diffuseColor = Color3.FromHexString(PALETTE[colorKey]);
+  m.metadata = { glow: GLOW }; // its resting self-light, restored after a grab or a hint pulse
   m.emissiveColor = m.diffuseColor.scale(GLOW);
   m.specularColor = new Color3(0.45, 0.45, 0.45);
   m.specularPower = 40;
@@ -35,7 +36,8 @@ export function createRingMaterial(scene: Scene, colorKey: string) {
   const tex = finishTexture(scene, THEME.finish); // shared by every ring: never dispose it with a ring
   if (THEME.finish === 'wood') {
     m.diffuseTexture = tex;
-    m.emissiveColor = m.diffuseColor.scale(0.38); // less self-light, so the grain shows
+    m.metadata.glow = 0.38; // less self-light, so the grain shows
+    m.emissiveColor = m.diffuseColor.scale(0.38);
     m.specularColor = new Color3(0.2, 0.2, 0.2);  // painted wood: soft sheen, not plastic shine
     m.specularPower = 16;
   } else {
@@ -103,10 +105,13 @@ function finishTexture(scene: Scene, finish: 'wood' | 'ice') {
   return tex;
 }
 
-/** Brighten a material made by createMaterial while its piece is held, or restore it. */
-export function setGrabbed(m: StandardMaterial, on: boolean) {
-  m.emissiveColor = m.diffuseColor.scale(on ? GLOW_GRABBED : GLOW);
+/** Self-light of a material made by createMaterial: its resting glow plus `extra` (0 restores it). */
+export function setGlow(m: StandardMaterial, extra: number) {
+  m.emissiveColor = m.diffuseColor.scale(m.metadata.glow + extra);
 }
+
+/** Brighten a piece while it is held, or restore it. */
+export const setGrabbed = (m: StandardMaterial, on: boolean) => setGlow(m, on ? GRAB_GLOW : 0);
 
 /** Draw the theme's outline around a mesh (`width` in world units). */
 export function outline(m: AbstractMesh, width = OUTLINE_WIDTH) {

@@ -1,5 +1,5 @@
 // Hud: the HTML layer over the canvas. Main menu (title, play, levels, settings), top bar (level
-// select, level name, score, settings, restart), the chapter title card, the settings panel, the level select (chapters of ten) and the level-complete overlay. Game calls
+// select, level name, score, hint, settings, restart), the hint ad offer, the chapter title card, the settings panel, the level select (chapters of ten) and the level-complete overlay. Game calls
 // its setters and listens through the on* callbacks. Styles in ui.css, colours from the theme.
 import { CHAPTER, themeFor, type Theme } from '../render/palette';
 import { GAME_TITLE } from '../config';
@@ -11,6 +11,7 @@ const COUNT_UP_MS = 600;
 const CONFIRM_MS = 3000;
 const CHEERS = ['Great job!', 'Awesome!', 'Super!', 'Brilliant!', 'You did it!', 'Fantastic!'];
 const CONFETTI = 60; // pieces per burst
+const TOAST_MS = 2600;
 const CARD_MS = 2400; // how long a chapter title card stays before fading out // how long "Reset progress" waits for the second tap
 
 /** One tile in the level select. */
@@ -26,6 +27,8 @@ export class Hud {
   onSetting = (_key: keyof Settings, _on: boolean) => {};
   onReset = () => {};
   onSettings = () => {};
+  onHint = () => {};
+  onWatchAd = () => {};
 
   private readonly levelEl: HTMLElement;
   private readonly scoreEl: HTMLElement;
@@ -36,13 +39,14 @@ export class Hud {
   private readonly settings: HTMLElement;
   private readonly card: HTMLElement;
   private cardTimer = 0;
+  private toastTimer = 0;
   private shown = 0;  // score currently displayed (counts up towards the target)
   private anim = 0;   // requestAnimationFrame id of the running count-up
 
   private readonly breeze: Breeze;
 
   /** `frame`: the decorated screen edges behind the board (index.html), moved by the breeze. */
-  constructor(root: HTMLElement, frame: HTMLElement) {
+  constructor(private readonly root: HTMLElement, frame: HTMLElement) {
     // Logo: three interlocked open rings, each slowly turning (outline stroke under a colour stroke).
     const ring = (cx: number, cy: number, c: string, s: string, dir = 'normal') =>
       `<g class="spin" style="--c: var(${c}); --s: ${s}; --dir: ${dir}"><circle class="ol" cx="${cx}" cy="${cy}" r="34"/><circle cx="${cx}" cy="${cy}" r="34"/></g>`;
@@ -64,6 +68,7 @@ export class Hud {
         <button class="menu" aria-label="Level select">&#9776;</button>
         <span class="level"></span>
         <span class="score">0</span>
+        <button class="hint-btn" aria-label="Hint"><span aria-hidden="true">&#128161;</span><b class="count"></b></button>
         <button class="settings-btn" aria-label="Settings">&#9881;</button>
         <button class="restart" aria-label="Restart level">&#8635;</button>
       </div>
@@ -98,6 +103,15 @@ export class Hud {
           <p class="hint">Tap to start</p>
         </div>
       </div>
+      <p class="toast" role="status" hidden></p>
+      <div class="overlay ad-offer" hidden>
+        <div class="panel">
+          <h2>Out of hints</h2>
+          <p>Watch a short ad to get a hint?</p>
+          <button class="no-ad">No thanks</button>
+          <button class="watch-ad">Watch ad</button>
+        </div>
+      </div>
       <div class="overlay settings" hidden>
         <div class="panel">
           <h2>Settings</h2>
@@ -125,6 +139,11 @@ export class Hud {
     $('.to-levels').onclick = () => this.onLevels();
     $('.play').onclick = () => this.onPlay();
     $('.home').onclick = () => { this.levels.hidden = true; this.onHome(); };
+    $('.hint-btn').onclick = () => this.onHint();
+    const offer = $('.ad-offer');
+    $('.no-ad').onclick = () => (offer.hidden = true);
+    $('.watch-ad').onclick = () => { offer.hidden = true; this.onWatchAd(); };
+    offer.onkeydown = (e) => { if (e.key === 'Escape') offer.hidden = true; };
     this.card = $('.chapter-card');
     this.card.onclick = () => this.hideChapter();
     this.settings = $('.settings');
@@ -258,23 +277,41 @@ export class Hud {
     tick(t0);
   }
 
-  /** `hasNext` false on the last level (the Next button hides). */
   /**
    * The level-complete celebration. `best` is the best score before this run; `unlocked` names a
-   * chapter this win opens (finishing a chapter's last level), if any.
+   * chapter this win opens (finishing a chapter's last level), if any; `hints` is how many it earned.
    */
-  showComplete(c: { level: string; score: number; best: number; hasNext: boolean; unlocked?: string; colors: string[] }) {
+  showComplete(c: { level: string; score: number; best: number; hasNext: boolean; unlocked?: string; hints: number; colors: string[] }) {
     const $ = (sel: string) => this.overlay.querySelector<HTMLElement>(sel)!;
     $('h2').textContent = c.hasNext ? CHEERS[Math.floor(Math.random() * CHEERS.length)] : 'You finished every level!';
     $('.level-name').textContent = c.level;
     $('.badge').textContent = c.score > c.best ? 'New best!' : `Best ${c.best}`;
     $('.badge').classList.toggle('new', c.score > c.best);
-    $('.chapter-note').textContent = c.unlocked ? `${c.unlocked} unlocked!` : '';
+    $('.chapter-note').textContent = [c.unlocked && `${c.unlocked} unlocked!`, c.hints && `+${c.hints} hint \u{1F4A1}`].filter(Boolean).join(' \u00b7 ');
     this.nextBtn.hidden = !c.hasNext;
     this.overlay.hidden = false;
     countUp($('.points'), c.score);
     burstConfetti($('.confetti'), c.colors);
     (c.hasNext ? this.nextBtn : $('.replay')).focus();
+  }
+
+  setHints(n: number) {
+    this.root.querySelector('.hint-btn .count')!.textContent = String(n);
+  }
+
+  showAdOffer() {
+    const offer = this.root.querySelector<HTMLElement>('.ad-offer')!;
+    offer.hidden = false;
+    offer.querySelector<HTMLButtonElement>('.watch-ad')!.focus();
+  }
+
+  /** A short message near the bottom of the screen that fades by itself. */
+  toast(text: string) {
+    const t = this.root.querySelector<HTMLElement>('.toast')!;
+    t.textContent = text;
+    t.hidden = false;
+    clearTimeout(this.toastTimer);
+    this.toastTimer = window.setTimeout(() => (t.hidden = true), TOAST_MS);
   }
 
   /** Announce a chapter (its number and theme) over the freshly built board; fades out by itself or on a tap. */

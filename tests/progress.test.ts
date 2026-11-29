@@ -3,7 +3,7 @@
 import { expect, test } from 'vitest';
 import { LEVELS } from '../src/levels/registry';
 import { parseLevel } from '../src/levels/LevelLoader';
-import { SaveManager } from '../src/storage/SaveManager';
+import { HINT_EVERY, SaveManager, START_HINTS } from '../src/storage/SaveManager';
 
 test('registry: 30 levels in order; every board of a level shares its id; generated levels have variants', () => {
   expect(LEVELS.length).toBe(30);
@@ -53,6 +53,22 @@ test('settings: default on, survive a reload, and a progress reset keeps them', 
   expect(reloaded.isCompleted('o-001')).toBe(false);
   expect(reloaded.best('o-001')).toBe(0);
   expect(new SaveManager(store).settings).toEqual({ sound: true, music: false, vibration: true });
+});
+
+test('hints: a new player has START_HINTS, spending stops at zero, every HINT_EVERY first wins earn one', () => {
+  const store = memory();
+  const s = new SaveManager(store);
+  expect(s.hints).toBe(START_HINTS);
+  for (let i = 0; i < START_HINTS; i++) expect(s.useHint()).toBe(true);
+  expect(s.useHint()).toBe(false);
+  expect(s.hints).toBe(0);
+  const earned = Array.from({ length: HINT_EVERY }, (_, i) => s.complete(`o-${100 + i}`, 1));
+  expect(earned).toEqual([...Array(HINT_EVERY - 1).fill(0), 1]);
+  expect(s.complete('o-100', 5)).toBe(0); // a replay earns nothing
+  expect(new SaveManager(store).hints).toBe(1); // survives a reload
+  s.addHints(2); // a rewarded ad, for example
+  s.resetProgress();
+  expect(s.hints).toBe(START_HINTS); // a reset starts over
 });
 
 test('progress: no storage, throwing storage, or corrupt data never break the game', () => {

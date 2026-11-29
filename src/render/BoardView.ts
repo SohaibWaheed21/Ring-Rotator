@@ -6,12 +6,15 @@ import type { Scene } from '@babylonjs/core/scene';
 import type { Observer } from '@babylonjs/core/Misc/observable';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import type { TransformNode } from '@babylonjs/core/Meshes/transformNode';
-import type { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
+import type { Move } from '../engine/types';
 import { contactAngle, type Engine } from '../engine/Engine';
 import { createRingMesh } from './RingMesh';
 import { createPinMesh, type Held } from './PinMesh';
 import { createBarMesh, createClampMesh } from './BarMesh';
-import { createMaterial, createRingMaterial, outline, setGrabbed, sharedMaterial } from './Materials';
+import { createMaterial, createRingMaterial, outline, setGlow, setGrabbed, sharedMaterial } from './Materials';
 import { createRingDecor } from './RingDecor';
 import { THEME } from './palette';
 import { SHATTER_TIME, type Effects } from './Effects';
@@ -22,6 +25,7 @@ const SLIDE_TIME = 0.25;  // seconds
 const SLIDE_DIST = 0.7;   // fraction of the ring radius
 const SHAKE_TIME = 0.35;  // seconds
 const SHAKE_ANGLE = 0.06; // radians
+const HINT_TIME = 4;      // seconds a hint keeps pulsing (or until the piece is grabbed)
 
 /** Extra display angle for a ring that started shaking `t` seconds ago (decaying wiggle). */
 const wobble = (t: number) => (t < SHAKE_TIME ? SHAKE_ANGLE * Math.sin(t * 45) * (1 - t / SHAKE_TIME) : 0);
@@ -33,6 +37,7 @@ export class BoardView {
   private readonly bars = new Map<string, RingView>();      // bars on the board (shakeAt unused)
   private readonly fixtures: Mesh[] = [];                    // clamps: never move
   private readonly observer: Observer<Scene>;
+  private hinted?: { id: string; until: number; marker?: Mesh }; // the piece a hint points at
 
   constructor(private readonly scene: Scene, private readonly engine: Engine, private readonly fx: Effects) {
     for (const def of engine.rings.values()) {
@@ -76,8 +81,38 @@ export class BoardView {
   }
 
   highlight(id: string, on: boolean) {
+    if (on && this.hinted?.id === id) this.endHint(); // the player took the hint
     const r = this.rings.get(id) ?? this.bars.get(id);
     if (r) setGrabbed(r.mat, on);
+  }
+
+  /** Point at a move: the piece pulses and, for a ring, a marker shows where its gap should go. */
+  hint(move: Move) {
+    this.endHint();
+    const id = 'bar' in move ? move.bar : move.ring;
+    let marker: Mesh | undefined;
+    if (!('bar' in move)) {
+      const def = this.engine.rings.get(id)!;
+      marker = CreateTorus('hint', { diameter: def.tube * 4.6, thickness: def.tube * 0.7, tessellation: 28 }, this.scene);
+      marker.rotation.x = Math.PI / 2; // a torus lies flat in xz; stand it up to face the camera
+      marker.position.set(def.cx + def.r * Math.cos(move.gapAngle), def.cy + def.r * Math.sin(move.gapAngle), -def.tube * 1.2);
+      const mat = new StandardMaterial('hint', this.scene);
+      mat.disableLighting = true;
+      mat.emissiveColor = Color3.FromHexString(THEME.accent);
+      marker.material = mat;
+      outline(marker);
+    }
+    this.hinted = { id, until: performance.now() / 1000 + HINT_TIME, marker };
+  }
+
+  private endHint() {
+    const h = this.hinted;
+    if (!h) return;
+    this.hinted = undefined;
+    h.marker?.material?.dispose();
+    h.marker?.dispose();
+    const r = this.rings.get(h.id) ?? this.bars.get(h.id);
+    if (r) setGlow(r.mat, 0);
   }
 
   /** Wiggle a ring that refused to turn (ignored if it is already wiggling). */
@@ -89,6 +124,7 @@ export class BoardView {
 
   /** Slide the ring out through its gap, then shatter it (a bar just shatters). Resolves when the effect has finished. */
   async depart(id: string) {
+    if (this.hinted?.id === id) this.endHint();
     const bar = this.bars.get(id);
     if (bar) return this.shatterBar(id, bar);
     const r = this.rings.get(id);
@@ -111,6 +147,7 @@ export class BoardView {
   }
 
   dispose() {
+    this.endHint();
     this.scene.onBeforeRenderObservable.remove(this.observer);
     this.fx.clear();
     for (const [id, r] of [...this.rings, ...this.departing]) this.disposeRing(id, r);
@@ -149,5 +186,13 @@ export class BoardView {
       b.mesh.position.set(o * Math.cos(a), o * Math.sin(a), 0);
     }
     for (const p of this.engine.pins) this.pins.get(p.id)?.setEnabled(this.engine.isActive(p));
+    const h = this.hinted;
+    if (h && now > h.until) this.endHint();
+    else if (h) {
+      const k = 0.5 + 0.5 * Math.sin(now * 9); // pulse
+      const r = this.rings.get(h.id) ?? this.bars.get(h.id);
+      if (r) setGlow(r.mat, 0.35 * k);
+      h.marker?.scaling.setAll(0.85 + 0.25 * k);
+    }
   }
 }

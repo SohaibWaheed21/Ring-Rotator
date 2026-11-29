@@ -11,6 +11,7 @@ import type { Hud } from '../ui/Hud';
 import type { PlatformAdapter } from '../platform/PlatformAdapter';
 import type { SaveManager } from '../storage/SaveManager';
 import { Score } from './Score';
+import { nextHint } from '../engine/hint';
 import { UNLOCK_ALL } from '../config';
 import { CHAPTER, themeFor, useTheme } from '../render/palette';
 
@@ -55,9 +56,19 @@ export class Game {
     hud.onPlay = () => { hud.hideMenu(); this.start(this.resumeIndex()); };
     hud.onHome = () => this.showMenu();
     hud.onSettings = () => hud.showSettings(save.settings);
+    hud.onHint = () => this.hint();
+    hud.onWatchAd = async () => {
+      platform.gameplayStop(); // portals pause the game around an ad
+      const rewarded = await platform.showRewardedAd();
+      platform.gameplayStart();
+      if (!rewarded) return;
+      save.addHints(1);
+      this.hint(); // spend it right away: that is what the player asked for
+    };
     hud.onSetting = (key, on) => save.setSetting(key, on);
     hud.onReset = () => {
       save.resetProgress();
+      hud.setHints(save.hints);
       if (hud.menuOpen) this.showMenu(); // refresh "Continue" and the progress line
     };
     hud.onLevels = () => {
@@ -99,6 +110,7 @@ export class Game {
     this.score.reset();
     this.hud.setLevel(`${index + 1} · ${level.title ?? level.id}`);
     this.hud.setScore(0, true);
+    this.hud.setHints(this.save.hints);
     this.hud.hideComplete();
     this.fitView(level, theme.frame ? FRAMED_MARGIN : VIEW_MARGIN);
     this.platform.gameplayStart();
@@ -122,7 +134,8 @@ export class Game {
       if (run !== this.run) return;
       this.platform.gameplayStop();
       const best = this.save.best(this.level.id);
-      this.save.complete(this.level.id, this.score.total);
+      const hints = this.save.complete(this.level.id, this.score.total);
+      this.hud.setHints(this.save.hints);
       const hasNext = this.index < this.levels.length - 1;
       const theme = themeFor(this.index);
       this.hud.showComplete({
@@ -131,9 +144,22 @@ export class Game {
         best,
         hasNext,
         unlocked: hasNext && (this.index + 1) % CHAPTER === 0 ? `Chapter ${(this.index + 1) / CHAPTER + 1}` : undefined,
+        hints,
         colors: ['c1', 'c2', 'c3', 'c4', 'c5'].map((k) => theme.colors[k]),
       });
     }
+  }
+
+  /** Show the next useful move; costs a hint only when one is found. Out of hints: offer an ad. */
+  private hint() {
+    if (!this.board || this.engine.isComplete()) return;
+    if (this.save.hints < 1) return this.hud.showAdOffer();
+    const move = nextHint(this.engine, this.level.meta?.solution ?? []);
+    if (!move) return this.hud.toast('No hint from here. Try restarting!');
+    this.save.useHint();
+    this.hud.setHints(this.save.hints);
+    this.board.hint(move);
+    this.hud.toast('bar' in move ? 'Slide the glowing rod' : 'Turn the glowing ring until its gap reaches the circle');
   }
 
   /** A short vibration on phones, if the player allows it; at most one every BUZZ_GAP_MS. */

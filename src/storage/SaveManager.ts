@@ -1,4 +1,4 @@
-// SaveManager: player progress and settings in localStorage (gameplan 9.5). Every access is wrapped in
+// SaveManager: player progress, hints and settings in localStorage (gameplan 9.4, 9.5). Every access is wrapped in
 // try/catch because storage can be missing or blocked (private mode, portal iframes); the game
 // then still works, it just forgets progress on reload. Game asks it what to play and reports wins.
 
@@ -11,9 +11,12 @@ export interface SaveData {
   completed: string[];           // level ids finished at least once
   best: Record<string, number>;  // best score per level id
   settings?: Partial<Settings>;  // optional: saves from before settings existed have none
+  hints?: number;                // hints in stock; missing means a new player (START_HINTS)
 }
 
 const DEFAULT_SETTINGS: Settings = { sound: true, music: true, vibration: true };
+export const START_HINTS = 2;  // a new player's hints
+export const HINT_EVERY = 5;   // one more hint for every this many levels finished for the first time
 const empty = (): SaveData => ({ version: 1, completed: [], best: {} });
 
 export class SaveManager {
@@ -51,16 +54,37 @@ export class SaveManager {
     this.write();
   }
 
-  /** Forget all progress and best scores; settings stay. */
+  get hints() {
+    return this.data.hints ?? START_HINTS;
+  }
+
+  addHints(n: number) {
+    this.data.hints = this.hints + n;
+    this.write();
+  }
+
+  /** Spend a hint; false (and nothing spent) when there are none. */
+  useHint() {
+    if (this.hints < 1) return false;
+    this.addHints(-1);
+    return true;
+  }
+
+  /** Forget all progress, best scores and hints; settings stay. */
   resetProgress() {
     this.data = { ...empty(), settings: this.data.settings };
     this.write();
   }
 
+  /** Record a win; returns the hints it earned (one per HINT_EVERY levels finished for the first time). */
   complete(id: string, score: number) {
-    if (!this.isCompleted(id)) this.data.completed.push(id);
+    const first = !this.isCompleted(id);
+    if (first) this.data.completed.push(id);
+    const earned = first && this.data.completed.length % HINT_EVERY === 0 ? 1 : 0;
+    if (earned) this.data.hints = this.hints + earned;
     this.data.best[id] = Math.max(this.best(id), score);
     this.write();
+    return earned;
   }
 
   private read(): SaveData {

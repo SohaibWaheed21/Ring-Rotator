@@ -78,8 +78,19 @@ beige paper; its exact colours are not used). Every theme keeps this look and ch
 ## 4. Order of work (M7)
 1. Brand theme and the toy look (done).
 2. Theme plumbing: `THEMES`, palette per theme, CSS variables (done).
-3. Main menu, chaptered level select, settings (sound and music saved for M8; vibration works), level-complete celebration, chapter title card (all done).
+3. Hint power-up (done). Main menu, chaptered level select, settings (sound and music saved for M8; vibration works), level-complete celebration, chapter title card (all done).
 4. Forest, then Ice, each as one new `THEMES` entry plus its backdrop art (done).
+
+## 4b. Power-ups (decided 2026-11-29)
+- **Hint only** (smash and burst dropped). The bulb button in the top bar shows the stock.
+- A hint makes the next useful piece pulse and, for a ring, puts a marker where its gap should
+  go, with a one-line instruction. It follows the level's stored solution from the current board
+  (src/engine/hint.ts); if that plan no longer works from here, it says so and costs nothing.
+- **Stock:** a new player starts with 2; +1 for every 5 levels finished for the first time
+  (`START_HINTS`, `HINT_EVERY` in SaveManager). The level-complete screen shows "+1 hint".
+- **Out of hints:** "Watch a short ad to get a hint?" (optional, never needed to progress). The
+  ad goes through `PlatformAdapter.showRewardedAd()`; the local adapter grants it at once, real
+  portal ads come in M9.
 
 ## 5. Open decisions
 - The game's final name.

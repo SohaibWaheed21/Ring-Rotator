@@ -104,6 +104,25 @@ button[hidden] { display: none; }
 .swatch i { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--line); margin-right: -4px; }
 .chapter.locked { filter: grayscale(0.8); opacity: 0.6; }
 
+/* Hint button: a light bulb with a count badge; toast: short messages near the bottom. */
+.hint-btn { position: relative; }
+.hint-btn .count {
+  position: absolute; top: -9px; right: -9px;
+  min-width: 14px; padding: 1px 5px;
+  background: var(--accent); color: #fff;
+  border: 2px solid var(--line); border-radius: 999px;
+  font-size: 13px; line-height: 1.3;
+}
+.toast {
+  position: absolute; left: 50%; bottom: calc(var(--fs) + 16px); transform: translateX(-50%);
+  margin: 0; padding: 8px 18px;
+  background: var(--panel); border: 2.5px solid var(--line); border-radius: 999px;
+  font-size: 16px; max-width: 80vw; width: max-content; text-align: center;
+  animation: pop-in 0.25s ease-out;
+}
+.toast[hidden] { display: none; }
+.ad-offer .watch-ad { background: var(--accent); color: #fff; }
+
 /* Level complete: cheer, big counting score, best badge, confetti. */
 .complete .panel { min-width: 280px; }
 .complete h2 { font-size: 38px; }
