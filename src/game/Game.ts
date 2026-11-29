@@ -83,13 +83,13 @@ export class Game {
     return this.save.resumeIndex(this.levels.map((boards) => boards[0].id));
   }
 
-  /** Start level `index` on a randomly dealt board variant, or the same board again (`sameBoard`, used by restart). */
+  /** Start level `index` on its first board; `sameBoard` marks a restart (no chapter card). */
   start(index: number, sameBoard = false) {
     this.run++;
     this.board?.dispose();
     this.index = index;
     const boards = this.levels[index];
-    const level = (this.level = sameBoard ? this.level : boards[Math.floor(Math.random() * boards.length)]);
+    const level = (this.level = boards[0]); // every player gets the same board (experiment G6); other variants kept for later
     const theme = themeFor(index);
     useTheme(theme); // before the board is built: its materials read the palette
     this.hud.setTheme(theme);
