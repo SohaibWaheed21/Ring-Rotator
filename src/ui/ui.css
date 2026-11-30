@@ -159,30 +159,30 @@ button[hidden] { display: none; }
 /* Frame: the theme's decorated screen edges (src/ui/frames.ts), behind the board. */
 .frame { position: fixed; inset: 0; pointer-events: none; }
 .frame i { position: absolute; }
-.frame .top { top: 0; left: 0; right: 0; height: var(--fs); background: var(--frame-top) left top / auto 100% repeat-x; }
-.frame .bottom { bottom: 0; left: 0; right: 0; height: var(--fs); background: var(--frame-bottom) left bottom / auto 100% repeat-x; }
-.frame .left { left: 0; top: 0; bottom: 0; width: var(--fs); background: var(--frame-left) left top / 100% auto repeat-y; }
-.frame .right { right: 0; top: 0; bottom: 0; width: var(--fs); background: var(--frame-right) right top / 100% auto repeat-y; }
+.frame .top { top: 0; left: -20px; right: -20px; height: var(--fs); background: var(--frame-top) left top / auto 100% repeat-x; }
+.frame .bottom { bottom: 0; left: -20px; right: -20px; height: var(--fs); background: var(--frame-bottom) left bottom / auto 100% repeat-x; }
+.frame .left { left: 0; top: -20px; bottom: -20px; width: var(--fs); background: var(--frame-left) left top / 100% auto repeat-y; }
+.frame .right { right: 0; top: -20px; bottom: -20px; width: var(--fs); background: var(--frame-right) right top / 100% auto repeat-y; }
 
-/* Breeze (src/ui/Breeze.ts): bushes sway (the hedge slides back and forth along each edge), ice blocks
-   shiver; --dir is the wind direction. Background moves, not transforms: transformed edge layers showed a
-   faint compositing line along the inner edge. */
+/* Breeze (src/ui/Breeze.ts): the hedge sways and the ice blocks shiver by shifting each edge a few
+   pixels (transform: the compositor moves it, no repaint; moving the background repainted all four
+   strips every frame and dropped frames on a weak GPU). --dir is the wind direction. */
 .frame.gust[data-kind='wood'] .top, .frame.gust[data-kind='wood'] .bottom { animation: sway-x 2.6s ease-in-out; }
 .frame.gust[data-kind='wood'] .left, .frame.gust[data-kind='wood'] .right { animation: sway-y 2.6s ease-in-out; }
 .frame.gust[data-kind='ice'] .top, .frame.gust[data-kind='ice'] .bottom { animation: shiver-x 0.16s linear 15; }
 .frame.gust[data-kind='ice'] .left, .frame.gust[data-kind='ice'] .right { animation: shiver-y 0.16s linear 15; }
 @keyframes sway-x {
-  20% { background-position-x: calc(var(--dir) * 14px); }
-  45% { background-position-x: calc(var(--dir) * -7px); }
-  70% { background-position-x: calc(var(--dir) * 4px); }
+  20% { transform: translateX(calc(var(--dir) * 14px)); }
+  45% { transform: translateX(calc(var(--dir) * -7px)); }
+  70% { transform: translateX(calc(var(--dir) * 4px)); }
 }
 @keyframes sway-y {
-  20% { background-position-y: calc(var(--dir) * 14px); }
-  45% { background-position-y: calc(var(--dir) * -7px); }
-  70% { background-position-y: calc(var(--dir) * 4px); }
+  20% { transform: translateY(calc(var(--dir) * 14px)); }
+  45% { transform: translateY(calc(var(--dir) * -7px)); }
+  70% { transform: translateY(calc(var(--dir) * 4px)); }
 }
-@keyframes shiver-x { 25% { background-position-x: calc(var(--dir) * 2.5px); } 75% { background-position-x: calc(var(--dir) * -2px); } }
-@keyframes shiver-y { 25% { background-position-y: calc(var(--dir) * 2.5px); } 75% { background-position-y: calc(var(--dir) * -2px); } }
+@keyframes shiver-x { 25% { transform: translateX(calc(var(--dir) * 2.5px)); } 75% { transform: translateX(calc(var(--dir) * -2px)); } }
+@keyframes shiver-y { 25% { transform: translateY(calc(var(--dir) * 2.5px)); } 75% { transform: translateY(calc(var(--dir) * -2px)); } }
 
 .breeze { position: absolute; inset: 0; overflow: hidden; pointer-events: none; }
 .breeze i { position: absolute; left: 50%; animation: blow linear forwards; opacity: 0; }

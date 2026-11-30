@@ -30,11 +30,11 @@ export function createMaterial(scene: Scene, colorKey: string) {
  * A ring's material in the theme's finish. Wood: painted toy wood (grain darkens the paint).
  * Ice: pale and glassy with sharp glints and frost streaks that add light on top.
  */
-export function createRingMaterial(scene: Scene, colorKey: string) {
+export function createRingMaterial(scene: Scene, colorKey: string, finish = THEME.finish) {
   const m = createMaterial(scene, colorKey);
-  if (THEME.finish === 'plastic') return m;
-  const tex = finishTexture(scene, THEME.finish); // shared by every ring: never dispose it with a ring
-  if (THEME.finish === 'wood') {
+  if (finish === 'plastic') return m;
+  const tex = finishTexture(scene, finish); // shared by every ring: never dispose it with a ring
+  if (finish === 'wood') {
     m.diffuseTexture = tex;
     m.metadata.glow = 0.38; // less self-light, so the grain shows
     m.emissiveColor = m.diffuseColor.scale(0.38);
@@ -48,6 +48,18 @@ export function createRingMaterial(scene: Scene, colorKey: string) {
     m.specularPower = 90; // small, sharp glints like ice
   }
   return m;
+}
+
+/**
+ * Compile the wood and ice ring shaders in the background (the GPU compiles each new shader once,
+ * which took ~0.3-0.6 s on the target laptop), so the first Forest or Ice level appears at once.
+ */
+export async function prewarmFinishes(scene: Scene, mesh: AbstractMesh) {
+  for (const finish of ['wood', 'ice'] as const) {
+    const m = createRingMaterial(scene, 'pin', finish); // the colour does not change the shader
+    await m.forceCompilationAsync(mesh);
+    m.dispose(); // keeps the shared texture and the compiled shader
+  }
 }
 
 const textures = new WeakMap<Scene, Map<string, DynamicTexture>>();

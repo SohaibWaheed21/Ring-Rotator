@@ -1,0 +1,136 @@
+{
+  "schema": 1,
+  "id": "o-008",
+  "title": "First Rod",
+  "rings": [
+    {
+      "id": "a",
+      "cx": 0,
+      "cy": 0,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 3.6652,
+      "color": "c1"
+    },
+    {
+      "id": "b",
+      "cx": 205,
+      "cy": 0,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 5.236,
+      "color": "c2"
+    },
+    {
+      "id": "c",
+      "cx": 102.5,
+      "cy": 177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 0,
+      "color": "c3"
+    },
+    {
+      "id": "d",
+      "cx": 307.5,
+      "cy": 177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 3.1416,
+      "color": "c4"
+    },
+    {
+      "id": "e",
+      "cx": 0,
+      "cy": 355.0704,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 2.0944,
+      "color": "c5"
+    }
+  ],
+  "pins": [
+    {
+      "id": "pca",
+      "owner": "c",
+      "held": "a",
+      "halfWidth": 0.12,
+      "attach": 4.1888,
+      "len": 45
+    },
+    {
+      "id": "pba",
+      "owner": "b",
+      "held": "a",
+      "halfWidth": 0.12,
+      "attach": 4.1888,
+      "len": 45
+    },
+    {
+      "id": "pdb",
+      "owner": "d",
+      "held": "b",
+      "halfWidth": 0.12,
+      "attach": 1.0472,
+      "len": 45
+    },
+    {
+      "id": "pec",
+      "owner": "e",
+      "held": "c",
+      "halfWidth": 0.12,
+      "attach": 3.1416,
+      "len": 45
+    }
+  ],
+  "bars": [
+    {
+      "id": "S1",
+      "width": 6,
+      "axis": 0,
+      "color": "rod",
+      "points": [
+        [
+          70.5,
+          177.5352
+        ],
+        [
+          339.5,
+          177.5352
+        ]
+      ],
+      "clamps": [
+        [
+          205,
+          177.5352
+        ]
+      ]
+    }
+  ],
+  "meta": {
+    "difficulty": 8.6,
+    "solution": [
+      {
+        "ring": "a",
+        "gapAngle": 0.5236
+      },
+      {
+        "ring": "b",
+        "gapAngle": 1.0472
+      },
+      {
+        "bar": "S1",
+        "offset": 144
+      },
+      {
+        "ring": "c",
+        "gapAngle": 2.0944
+      }
+    ]
+  }
+}

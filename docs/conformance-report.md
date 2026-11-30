@@ -76,6 +76,10 @@ clear window.
    rendering, dragging. Reference levels 6 and 10 (bars) are still not traced, so bars are checked by
    our own boards (`tests/bars.test.ts`), not by replays of the reference.
 
+6. **Confirmed (round H, from reference levels 21-30):** clamps never block anything, also after
+   their bar has left (H1); grey stop rods behave exactly like coloured bars (H2); a ring hooked
+   on a bar leaves as soon as the bar slides out from under its stub (H3). No engine change needed.
+
 ## Plan for each unknown
 
 All unknowns are experiments for the developer on the real game; the sheet with exact moves is

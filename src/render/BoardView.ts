@@ -1,7 +1,9 @@
 // BoardView: draws one level. Builds ring, pin and bar meshes, then every frame mirrors the
 // engine state (ring angles, bar offsets, which pins are still active). Plays the locked shake
-// and the departure animations (a ring slides out through its gap, then shatters; a bar shatters).
+// and the departure animations (a freed ring or bar slides clear of what held it, rests a beat, then shatters).
 // It reads the engine and never changes it; Game tells it when to shake or depart.
+// A board can be built hidden ahead of time (the next level, behind the menu or the level-complete
+// screen) with its shaders compiled, so showing it later is instant even on slow devices.
 import type { Scene } from '@babylonjs/core/scene';
 import type { Observer } from '@babylonjs/core/Misc/observable';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -10,7 +12,7 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { Move } from '../engine/types';
-import { contactAngle, type Engine } from '../engine/Engine';
+import { contactAngle, holdRange, type Engine } from '../engine/Engine';
 import { createRingMesh } from './RingMesh';
 import { createPinMesh, type Held } from './PinMesh';
 import { createBarMesh, createClampMesh } from './BarMesh';
@@ -21,11 +23,15 @@ import { SHATTER_TIME, type Effects } from './Effects';
 
 interface RingView { mesh: Mesh; mat: StandardMaterial; shakeAt: number; }
 
-const SLIDE_TIME = 0.25;  // seconds
-const SLIDE_DIST = 0.7;   // fraction of the ring radius
+const SLIDE_TIME = 0.3;   // seconds a freed ring takes to slide off its pins
+const SLIDE_DIST = 0.45;  // fraction of the ring radius: well clear of the pins (they slip out through the gap)
+const REST_TIME = 0.15;   // seconds it rests, free, before it shatters
 const SHAKE_TIME = 0.35;  // seconds
 const SHAKE_ANGLE = 0.06; // radians
 const HINT_TIME = 4;      // seconds a hint keeps pulsing (or until the piece is grabbed)
+const BAR_EXIT = 4.5;     // a released bar slides this many widths further, clear of its clamp, before it breaks
+const BAR_EXIT_TIME = 0.3; // seconds
+const BAR_PAUSE = 0.18;    // seconds it rests out of the clamp before breaking
 
 /** Extra display angle for a ring that started shaking `t` seconds ago (decaying wiggle). */
 const wobble = (t: number) => (t < SHAKE_TIME ? SHAKE_ANGLE * Math.sin(t * 45) * (1 - t / SHAKE_TIME) : 0);
@@ -39,7 +45,10 @@ export class BoardView {
   private readonly observer: Observer<Scene>;
   private hinted?: { id: string; until: number; marker?: Mesh }; // the piece a hint points at
 
-  constructor(private readonly scene: Scene, private readonly engine: Engine, private readonly fx: Effects) {
+  private hidden: boolean;
+
+  constructor(private readonly scene: Scene, private readonly engine: Engine, private readonly fx: Effects, hidden = false) {
+    this.hidden = hidden;
     for (const def of engine.rings.values()) {
       const mesh = createRingMesh(def.id, def, scene);
       const mat = createRingMaterial(scene, def.color); // own material, so highlighting one ring leaves others alone
@@ -78,11 +87,38 @@ export class BoardView {
       this.pins.set(p.id, node);
     }
     this.observer = scene.onBeforeRenderObservable.add(() => this.update());
+    if (hidden) for (const m of this.meshes()) m.setEnabled(false);
+  }
+
+  private meshes() {
+    return [...[...this.rings.values(), ...this.bars.values()].map((r) => r.mesh), ...this.fixtures];
+  }
+
+  /** Compile this board's shaders now (call on a hidden board, so showing it later costs nothing). */
+  async compile() {
+    await Promise.all([...this.rings.values(), ...this.bars.values()].map((r) => r.mat.forceCompilationAsync(r.mesh)));
+  }
+
+  /** Reveal a board built hidden. */
+  show() {
+    this.hidden = false;
+    for (const m of this.meshes()) m.setEnabled(true);
+  }
+
+  /** A ring mesh of this board (to compile other shaders against the same geometry layout). */
+  anyRingMesh() {
+    return this.rings.values().next().value?.mesh;
+  }
+
+  /** Something on the board is moving by itself (a ring flying off, a shake, a hint pulse). */
+  get busy() {
+    const now = performance.now() / 1000;
+    return this.departing.size > 0 || !!this.hinted || [...this.rings.values()].some((r) => now - r.shakeAt < SHAKE_TIME + 0.1);
   }
 
   highlight(id: string, on: boolean) {
     if (on && this.hinted?.id === id) this.endHint(); // the player took the hint
-    const r = this.rings.get(id) ?? this.bars.get(id);
+    const r = this.rings.get(id) ?? this.bars.get(id) ?? this.departing.get(id); // a bar sliding out is still let go of
     if (r) setGrabbed(r.mat, on);
   }
 
@@ -122,11 +158,14 @@ export class BoardView {
     if (r && now - r.shakeAt > SHAKE_TIME * 0.8) r.shakeAt = now;
   }
 
-  /** Slide the ring out through its gap, then shatter it (a bar just shatters). Resolves when the effect has finished. */
-  async depart(id: string) {
+  /**
+   * A freed ring backs away from the pins that held it (they slip out through its gap), rests a
+   * beat, then shatters; `onBreak` fires at that moment (for the sound). Resolves when the effect ends.
+   */
+  async depart(id: string, onBreak = () => {}) {
     if (this.hinted?.id === id) this.endHint();
     const bar = this.bars.get(id);
-    if (bar) return this.shatterBar(id, bar);
+    if (bar) return this.shatterBar(id, bar, onBreak);
     const r = this.rings.get(id);
     if (!r) return;
     this.rings.delete(id);
@@ -135,29 +174,52 @@ export class BoardView {
     const def = this.engine.rings.get(id)!;
     const gap = this.engine.state.gapAngle[id];
     const { x, y } = r.mesh.position;
-    const dist = def.r * SLIDE_DIST;
+    const away = gap + Math.PI, dist = def.r * SLIDE_DIST; // away from the pins sitting in its gap
     await this.fx.animate(SLIDE_TIME, (k) => {
-      const e = k * k; // ease-in: starts slow, flies off
-      r.mesh.position.set(x + Math.cos(gap) * dist * e, y + Math.sin(gap) * dist * e, 0);
+      const e = 1 - (1 - k) ** 2; // ease-out: pulled off, then settles
+      r.mesh.position.set(x + Math.cos(away) * dist * e, y + Math.sin(away) * dist * e, 0);
     });
+    await this.fx.animate(REST_TIME);
     if (r.mesh.isDisposed()) return; // board was restarted mid-animation
+    onBreak();
     this.fx.shatter(def.color, r.mesh.position.x, r.mesh.position.y, def.r, def.tube, gap, def.gapHalf);
     this.disposeRing(id, r);
     await this.fx.animate(SHATTER_TIME);
   }
 
-  dispose() {
+  /** `clearFx` false for a hidden board: the effects belong to the board on screen. */
+  dispose(clearFx = true) {
     this.endHint();
     this.scene.onBeforeRenderObservable.remove(this.observer);
-    this.fx.clear();
+    if (clearFx) this.fx.clear();
     for (const [id, r] of [...this.rings, ...this.departing]) this.disposeRing(id, r);
     for (const [id, b] of this.bars) this.disposeBar(id, b);
     for (const m of this.fixtures) m.dispose();
   }
 
-  private async shatterBar(id: string, b: RingView) {
+  /**
+   * A bar pulled out of its clamp: the engine lets go as its end passes the clamp's centre, still
+   * inside the plates, so it slides on (easing out) until clear, rests a moment, then breaks.
+   * A bar left over when the level ends just breaks where it is.
+   */
+  private async shatterBar(id: string, b: RingView, onBreak: () => void) {
     const def = this.engine.bars.get(id)!;
+    this.bars.delete(id);
+    this.departing.set(id, b); // the slide below owns it now; update() stops mirroring the engine
+    const [lo, hi] = holdRange(def);
+    const o = this.engine.state.offset[id];
+    const dir = o > hi ? 1 : o < lo ? -1 : 0;
+    if (dir) {
+      const { x, y } = b.mesh.position, dist = BAR_EXIT * def.width * dir;
+      await this.fx.animate(BAR_EXIT_TIME, (k) => {
+        const e = 1 - (1 - k) ** 2; // ease-out: still moving from the pull, then settles
+        b.mesh.position.set(x + Math.cos(def.axis) * dist * e, y + Math.sin(def.axis) * dist * e, 0);
+      });
+      await this.fx.animate(BAR_PAUSE);
+      if (b.mesh.isDisposed()) return; // board was restarted mid-animation
+    }
     const { x, y } = b.mesh.position;
+    onBreak();
     this.fx.shatterAlong(def.color, def.points.map(([px, py]) => [px + x, py + y]), def.width);
     this.disposeBar(id, b);
     await this.fx.animate(SHATTER_TIME);
@@ -165,6 +227,7 @@ export class BoardView {
 
   private disposeBar(id: string, b: RingView) {
     this.bars.delete(id);
+    this.departing.delete(id);
     for (const p of this.engine.pins) if (p.held === id) this.pins.get(p.id)?.setEnabled(false);
     b.mesh.dispose();
     b.mat.dispose();
@@ -179,13 +242,15 @@ export class BoardView {
   }
 
   private update() {
+    if (this.hidden) return;
     const now = performance.now() / 1000;
     for (const [id, r] of this.rings) r.mesh.rotation.z = this.engine.state.gapAngle[id] + wobble(now - r.shakeAt);
     for (const [id, b] of this.bars) {
       const o = this.engine.state.offset[id], a = this.engine.bars.get(id)!.axis;
       b.mesh.position.set(o * Math.cos(a), o * Math.sin(a), 0);
     }
-    for (const p of this.engine.pins) this.pins.get(p.id)?.setEnabled(this.engine.isActive(p));
+    // Pins of a ring that is sliding away stay visible until it is clear of them.
+    for (const p of this.engine.pins) this.pins.get(p.id)?.setEnabled(this.engine.isActive(p) || this.departing.has(p.held) || this.departing.has(p.owner));
     const h = this.hinted;
     if (h && now > h.until) this.endHint();
     else if (h) {

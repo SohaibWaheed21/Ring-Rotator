@@ -275,11 +275,11 @@ A level must never start with a ring that already satisfies R6 (lint rule).
 **R9. Order emerges from the rules.** Outer rings must be cleared before the rings they hook can leave. Do not hard-code an order.
 
 ### 6.3b Slide bars and stop rods (M6; confirmed by G2, G3, G4, 2026-11-26; built in M6 part 2)
-- **One object, two looks.** A *bar* (straight, L or U shaped) and a *stop rod* (short, straight, grey) are the same thing: a rigid piece held on a straight **track** by fixed guides (*clamps*, also called *shackles*). The guides do not lock anything (G4); they only keep the piece on its track.
+- **One object, two looks.** A *bar* (straight, L or U shaped) and a *stop rod* (short, straight, grey) are the same thing (grey rods behave exactly like coloured bars, H2): a rigid piece held on a straight **track** by fixed guides (*clamps*, also called *shackles*). The guides do not lock anything (G4) and never block a ring or another piece, also after their piece has left (H1); they only keep the piece on its track.
 - **Moving it.** The player drags the piece along its track, **either direction** (G2e, G3a).
 - **Collisions, both ways.** A piece and a ring tube cannot pass through each other. A piece can only cross a ring's circle where that ring's gap is; turning the ring's gap onto the piece lets it pass (G3b). A ring cannot turn if its tube would hit a piece (G3c); while a piece lies across its circle, the ring can only turn as long as its gap stays around the piece (this is the "stop" effect).
 - **Release.** Once the piece is pulled clear of its guides it is free and **shatters** like a departing ring (G2e). Planned: the level is complete when all rings are gone (pieces left over are cleared automatically, as the guide shows bars removed after the last ring).
-- **Rings and pieces.** A ring may fly away while a piece is still inside it, as long as they do not collide (G3e). A ring's stub can hook a piece instead of a ring (reference Level 16); such a pin is **clear once the piece has slid out from under the stub** (G3f: "yes, I guess", so behind a flag).
+- **Rings and pieces.** A ring may fly away while a piece is still inside it, as long as they do not collide (G3e). A ring's stub can hook a piece instead of a ring (reference Level 16); such a pin is **clear once the piece has slid out from under the stub**, and the ring leaves at once if nothing else holds it (G3f, confirmed by H3).
 - **Built as** `BarDef { points, width, axis, clamps }` and the move `{ bar, offset }` (`Engine.slideBy`). Collision is sampled along the piece; the piece is released once its offset leaves the range its clamps cover (`holdRange`). Not modelled yet: piece against piece, and piece against a pin stub. Generated levels from 12 on add stop rods between two neighbouring rings, and every rod level's solution must slide a rod at least once.
 
 ### 6.4 Move processing
@@ -524,6 +524,11 @@ Menus, HUD, level select, settings, theme, original visual identity (Section 9.3
 
 ### M8. Audio and performance pass
 Howler-based SFX (original or clearly licensed), optional music, vibration on mobile. Profile on the target laptop, trim assets, analyse the bundle, lazy-load where useful.
+
+**Built (2026-11-29):**
+- Audio is synthesized with the Web Audio API instead of Howler (src/audio/Sound.ts): no audio files, nothing to license, ~0 KB. Effects per theme finish (plastic pops, wooden knocks, icy tinkles; cascades climb in pitch), UI clicks, hint chime, chapter fanfare, completion jingle, breeze gusts, and a soft generated music loop per theme. The Sound and Music switches apply live; audio pauses when the tab is hidden or an ad plays.
+- Performance on the target laptop (HD 520): the scene draws only when something changes or moves (idle costs nothing); the breeze sways the frame with compositor transforms instead of repainting; shard edges use an inverted hull instead of the outline renderer; shard shaders are compiled at level start; the audio context (0.4 s to create here) is created in idle time, not on the first tap. Forced continuous redraw holds ~60 fps at 1280x720 on every level.
+- Bundle: 293 KB gzipped main file, no other downloads; Babylon's unused texture loaders stay as lazy chunks that are never fetched.
 
 ### M9. Platforms and publishing
 `PlatformAdapter` interface and `LocalAdapter` (the interface is created early in M3 so game code never calls a portal SDK directly):

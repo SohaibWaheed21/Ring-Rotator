@@ -55,7 +55,7 @@ describe('bars', () => {
     expect(replays(BOARD, plain)).toBe(true);
   });
 
-  test('a stub hooking a bar is clear once the bar slides out from under it (G3f)', () => {
+  test('a ring hooked on a bar leaves as soon as the bar slides out from under its stub (G3f, H3)', () => {
     const bar: BarDef = { id: 'S1', points: [[-200, 0], [200, 0]], width: 6, axis: 0, clamps: [[-150, 0], [150, 0]], color: 'c5' };
     const E = ring('E', 0, 160, Math.PI / 2);
     const pin = { id: 'ES', owner: 'E', held: 'S1', attach: -Math.PI, len: 160 - 100, halfWidth: 0.12 }; // straight down onto the bar

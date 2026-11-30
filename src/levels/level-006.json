@@ -1,74 +1,84 @@
 {
   "schema": 1,
   "id": "o-006",
-  "title": "Two Ways",
+  "title": "Chain Reaction",
   "rings": [
     {
       "id": "a",
-      "cx": -205,
-      "cy": 0,
-      "r": 80,
-      "tube": 12,
-      "gapHalf": 0.91,
-      "gapAngle": 4.1888,
-      "color": "c1"
-    },
-    {
-      "id": "b",
-      "cx": -307.5,
-      "cy": 177.5352,
-      "r": 80,
-      "tube": 12,
-      "gapHalf": 0.91,
-      "gapAngle": 2.0944,
-      "color": "c2"
-    },
-    {
-      "id": "c",
       "cx": 0,
       "cy": 0,
       "r": 80,
       "tube": 12,
-      "gapHalf": null,
+      "gapHalf": 0.91,
       "gapAngle": 0,
-      "color": "c3"
+      "color": "c1"
     },
     {
-      "id": "d",
+      "id": "b",
       "cx": 205,
       "cy": 0,
       "r": 80,
       "tube": 12,
       "gapHalf": 0.91,
       "gapAngle": 5.236,
-      "color": "c4"
+      "color": "c2"
     },
     {
-      "id": "e",
-      "cx": 307.5,
+      "id": "c",
+      "cx": 102.5,
       "cy": 177.5352,
       "r": 80,
       "tube": 12,
       "gapHalf": 0.91,
       "gapAngle": 1.0472,
+      "color": "c3"
+    },
+    {
+      "id": "d",
+      "cx": -102.5,
+      "cy": 177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 2.618,
+      "color": "c4"
+    },
+    {
+      "id": "e",
+      "cx": -205,
+      "cy": 0,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 3.1416,
       "color": "c5"
+    },
+    {
+      "id": "f",
+      "cx": -102.5,
+      "cy": -177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 4.1888,
+      "color": "c2"
     }
   ],
   "pins": [
     {
-      "id": "pca",
-      "owner": "c",
-      "held": "a",
+      "id": "pad",
+      "owner": "a",
+      "held": "d",
       "halfWidth": 0.12,
-      "attach": 3.1416,
+      "attach": 2.0944,
       "len": 45
     },
     {
-      "id": "pab",
-      "owner": "a",
-      "held": "b",
+      "id": "pea",
+      "owner": "e",
+      "held": "a",
       "halfWidth": 0.12,
-      "attach": 4.1888,
+      "attach": 3.1416,
       "len": 45
     },
     {
@@ -76,36 +86,40 @@
       "owner": "c",
       "held": "d",
       "halfWidth": 0.12,
-      "attach": 0,
+      "attach": 2.0944,
       "len": 45
     },
     {
-      "id": "pde",
-      "owner": "d",
-      "held": "e",
+      "id": "pcb",
+      "owner": "c",
+      "held": "b",
       "halfWidth": 0.12,
-      "attach": 2.0944,
+      "attach": 4.1888,
+      "len": 45
+    },
+    {
+      "id": "pfa",
+      "owner": "f",
+      "held": "a",
+      "halfWidth": 0.12,
+      "attach": 3.1416,
       "len": 45
     }
   ],
   "meta": {
-    "difficulty": 7.1,
+    "difficulty": 7.2,
     "solution": [
       {
         "ring": "b",
-        "gapAngle": 5.236
-      },
-      {
-        "ring": "a",
-        "gapAngle": 6.2832
-      },
-      {
-        "ring": "e",
-        "gapAngle": 4.1888
+        "gapAngle": 2.0944
       },
       {
         "ring": "d",
-        "gapAngle": 3.1416
+        "gapAngle": 5.7596
+      },
+      {
+        "ring": "a",
+        "gapAngle": 3.6652
       }
     ]
   }

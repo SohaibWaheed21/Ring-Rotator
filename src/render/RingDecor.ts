@@ -4,8 +4,10 @@
 // Spots are picked from the ring id, so a board looks the same every time it is played.
 import type { Scene } from '@babylonjs/core/scene';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
-import { CreateDisc } from '@babylonjs/core/Meshes/Builders/discBuilder';
-import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import { CreateDiscVertexData } from '@babylonjs/core/Meshes/Builders/discBuilder';
+import { CreateCylinderVertexData } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import type { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
+import { Matrix } from '@babylonjs/core/Maths/math.vector';
 import type { RingDef } from '../engine/types';
 import { TAU } from '../engine/angles';
 import { THEME } from './palette';
@@ -16,10 +18,12 @@ const CLEAR = 0.35; // radians kept free around the gap edges and the ring's own
 /** Decorations for one ring, or null when the theme has none. `pins`: local angles of the ring's own pins. */
 export function createRingDecor(def: RingDef, pins: number[], scene: Scene): Mesh | null {
   if (THEME.finish === 'plastic') return null;
-  const parts = spots(def, pins).flatMap((a) => (THEME.finish === 'wood' ? sprig(def, a, scene) : crystals(def, a, scene)));
-  if (!parts.length) return null;
-  const mesh = Mesh.MergeMeshes(parts, true)!; // one draw call per ring
-  mesh.name = `${def.id}-decor`;
+  // Raw geometry merged once (one draw call per ring); creating a mesh per leaf and merging was slow.
+  const [first, ...rest] = spots(def, pins).flatMap((a) => (THEME.finish === 'wood' ? sprig(def, a) : crystals(def, a)));
+  if (!first) return null;
+  if (rest.length) first.merge(rest);
+  const mesh = new Mesh(`${def.id}-decor`, scene);
+  first.applyToMesh(mesh);
   const mat = sharedMaterial(scene, 'decor');
   if (THEME.finish === 'ice') mat.emissiveColor = mat.diffuseColor.scale(0.75); // crystals stay light whichever way they face the light
   mesh.material = mat;
@@ -44,28 +48,27 @@ function spots(def: RingDef, pins: number[]) {
 // Decorations grow into the empty middle of the ring: neighbouring rings are only about 20 units away outside.
 
 /** A bushy sprig: three leaves fanned out from the tube's inner edge, lying on top of it. */
-function sprig(def: RingDef, a: number, scene: Scene) {
+function sprig(def: RingDef, a: number): VertexData[] {
   const len = def.tube * 1.25, wide = def.tube * 0.62;
   const bx = (def.r - def.tube * 0.3) * Math.cos(a), by = (def.r - def.tube * 0.3) * Math.sin(a);
   return [-0.65, 0, 0.65].map((off, i) => {
-    const leaf = CreateDisc('leaf', { radius: 1, tessellation: 14, sideOrientation: Mesh.DOUBLESIDE }, scene);
     const t = a + Math.PI + off, l = len * (i === 1 ? 1.2 : 0.95); // pointing inward
-    leaf.scaling.set(l, wide, 1);
-    leaf.rotation.z = t;
-    leaf.position.set(bx + l * 0.8 * Math.cos(t), by + l * 0.8 * Math.sin(t), -def.tube * 0.95);
+    const leaf = CreateDiscVertexData({ radius: 1, tessellation: 14, sideOrientation: Mesh.DOUBLESIDE });
+    leaf.transform(Matrix.Scaling(l, wide, 1).multiply(Matrix.RotationZ(t))
+      .multiply(Matrix.Translation(bx + l * 0.8 * Math.cos(t), by + l * 0.8 * Math.sin(t), -def.tube * 0.95)));
     return leaf;
   });
 }
 
 /** A cluster of sharp ice crystals growing inward from the tube. */
-function crystals(def: RingDef, a: number, scene: Scene) {
+function crystals(def: RingDef, a: number): VertexData[] {
   const base = def.r - def.tube * 0.3;
   return [[-1, 1.4], [0, 2.1], [1, 1.2]].map(([side, k]) => {
     const at = a + side * 0.16;                    // spread along the tube
     const h = def.tube * k, t = at + Math.PI + side * 0.45; // fanned, pointing inward
-    const c = CreateCylinder('crystal', { height: h, diameterTop: 0, diameterBottom: def.tube * 1.0, tessellation: 6 }, scene);
-    c.rotation.z = t - Math.PI / 2; // cylinders stand along +y; point them along t
-    c.position.set(base * Math.cos(at) + (h / 2) * Math.cos(t), base * Math.sin(at) + (h / 2) * Math.sin(t), -def.tube * 0.7);
+    const c = CreateCylinderVertexData({ height: h, diameterTop: 0, diameterBottom: def.tube * 1.0, tessellation: 6 });
+    c.transform(Matrix.RotationZ(t - Math.PI / 2) // cylinders stand along +y; point them along t
+      .multiply(Matrix.Translation(base * Math.cos(at) + (h / 2) * Math.cos(t), base * Math.sin(at) + (h / 2) * Math.sin(t), -def.tube * 0.7)));
     return c;
   });
 }

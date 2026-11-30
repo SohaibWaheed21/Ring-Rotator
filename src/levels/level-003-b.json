@@ -1,0 +1,90 @@
+{
+  "schema": 1,
+  "id": "o-003",
+  "title": "Two Hands",
+  "rings": [
+    {
+      "id": "a",
+      "cx": 0,
+      "cy": 0,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 2.618,
+      "color": "c1"
+    },
+    {
+      "id": "b",
+      "cx": -102.5,
+      "cy": -177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 4.1888,
+      "color": "c2"
+    },
+    {
+      "id": "c",
+      "cx": 102.5,
+      "cy": 177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 2.0944,
+      "color": "c3"
+    },
+    {
+      "id": "d",
+      "cx": 307.5,
+      "cy": 177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 0,
+      "color": "c4"
+    }
+  ],
+  "pins": [
+    {
+      "id": "pab",
+      "owner": "a",
+      "held": "b",
+      "halfWidth": 0.12,
+      "attach": 1.5708,
+      "len": 45
+    },
+    {
+      "id": "pac",
+      "owner": "a",
+      "held": "c",
+      "halfWidth": 0.12,
+      "attach": 4.7124,
+      "len": 45
+    },
+    {
+      "id": "pdc",
+      "owner": "d",
+      "held": "c",
+      "halfWidth": 0.12,
+      "attach": 3.1416,
+      "len": 45
+    }
+  ],
+  "meta": {
+    "difficulty": 5.5,
+    "solution": [
+      {
+        "ring": "b",
+        "gapAngle": 1.0472
+      },
+      {
+        "ring": "c",
+        "gapAngle": 4.1888
+      },
+      {
+        "ring": "c",
+        "gapAngle": 6.2832
+      }
+    ]
+  }
+}

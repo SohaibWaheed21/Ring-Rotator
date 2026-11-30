@@ -1,5 +1,7 @@
 // SceneManager: owns the Babylon engine, the scene, the orthographic camera, the
 // key light and the render loop. Other render modules add meshes to `scene`.
+// The loop draws only when something changed (invalidate) or is moving (whileBusy): a puzzle sits
+// still most of the time, and redrawing an unchanged board costs GPU time and battery for nothing.
 // Input asks it to turn pointer (screen) coordinates into world coordinates.
 //
 // World space = engine space: x right, y up, in level units. The board lies flat
@@ -21,6 +23,8 @@ export class SceneManager {
   private cy = 0;
   private half = 1;       // its half-size (a square, so it fits portrait and landscape)
   private worldPerPx = 1; // world units per CSS pixel, updated on resize
+  private dirty = 2;      // frames still to draw because something changed
+  private busy: () => boolean = () => false;
 
   constructor(readonly canvas: HTMLCanvasElement) {
     this.engine = new Engine(canvas, true, { stencil: false });
@@ -64,12 +68,27 @@ export class SceneManager {
     return this.worldPerPx;
   }
 
+  /** Something on the board changed: draw the next `frames` frames. */
+  invalidate(frames = 2) {
+    this.dirty = Math.max(this.dirty, frames);
+  }
+
+  /** Keep drawing every frame while `check` says something is moving (animations, effects). */
+  whileBusy(check: () => boolean) {
+    this.busy = check;
+  }
+
   start() {
-    this.engine.runRenderLoop(() => this.scene.render());
+    this.engine.runRenderLoop(() => {
+      if (this.dirty <= 0 && !this.busy()) return;
+      this.dirty--;
+      this.scene.render();
+    });
   }
 
   private resize() {
     this.engine.resize();
+    this.invalidate();
     const { clientWidth: w, clientHeight: h } = this.canvas;
     this.worldPerPx = (2 * this.half) / Math.min(w, h);
     const c = this.camera;

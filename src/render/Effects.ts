@@ -9,7 +9,9 @@ import type { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { CreatePolyhedron } from '@babylonjs/core/Meshes/Builders/polyhedronBuilder';
 import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { Matrix, Quaternion, Vector3 } from '@babylonjs/core/Maths/math.vector';
-import { createMaterial, outline } from './Materials';
+import { createMaterial } from './Materials';
+import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
+import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { PALETTE, THEME, type Theme } from './palette';
 import { TAU } from '../engine/angles';
 
@@ -19,7 +21,7 @@ interface Shard {
   angle: number; spin: number; life: number; ttl: number; size: number;
   shape: Vector3; // per-shard proportions (splinters are long, ice chunks lumpy)
 }
-interface ShardSet { mesh: Mesh; buf: Float32Array; list: Shard[]; }
+interface ShardSet { mesh: Mesh; hull: Mesh; buf: Float32Array; list: Shard[]; }
 
 const MAX_SHARDS = 128;    // per colour and shape
 const SHARDS_PER_RING = 30;
@@ -44,7 +46,8 @@ const PIECES: Record<Theme['finish'], Piece[]> = {
 };
 const GRAVITY = 700;       // world units / s^2, pulls shards down the screen
 export const SHATTER_TIME = 1.0;
-const SHARD_OUTLINE = 0.1; // outline width in shard units (shards are scaled ~20x), the toy look's dark edge
+const SHARD_HULL = 0.18;   // the dark edge: each shard drawn again this much bigger, inside out (an "inverted hull"),
+                           // much cheaper than the outline renderer, which dropped frames with many thin-instanced shards
 
 // Scratch objects reused every frame, so the render loop allocates nothing.
 const S = new Vector3();
@@ -57,6 +60,11 @@ export class Effects {
 
   constructor(private readonly scene: Scene) {
     scene.onBeforeRenderObservable.add(() => this.update(Math.min(scene.getEngine().getDeltaTime() / 1000, 0.05)));
+  }
+
+  /** Something is animating (a tween or live shards): the scene must keep drawing. */
+  get busy() {
+    return this.tweens.length > 0 || [...this.sets.values()].some((s) => s.list.length > 0);
   }
 
   /** Run step(k) each frame with k going 0 -> 1 over `dur` seconds; resolves when finished. */
@@ -74,10 +82,11 @@ export class Effects {
     });
   }
 
-  /** Burst a bar into shards along its centre-line points (world). */
+  /** Burst a bar into shards spread along its centre-line (world points). */
   shatterAlong(color: string, points: [number, number][], width: number) {
     this.burst(color, width, () => {
-      const [x, y] = points[Math.floor(Math.random() * points.length)];
+      const i = 1 + Math.floor(Math.random() * (points.length - 1)), t = Math.random(); // a random spot on a random segment
+      const [[ax, ay], [bx, by]] = [points[i - 1], points[i]], x = ax + t * (bx - ax), y = ay + t * (by - ay);
       const a = Math.random() * TAU;
       return [x, y, Math.cos(a), Math.sin(a)];
     });
@@ -107,6 +116,19 @@ export class Effects {
     }
   }
 
+  /**
+   * Compile the shard shaders for these ring colours now (one invisible piece each, gone after a
+   * frame), so the level's first break does not stall while the GPU compiles them.
+   */
+  warm(colors: string[]) {
+    for (const c of new Set(colors)) for (const piece of PIECES[THEME.finish]) {
+      this.shardSet(piece.key ?? c).list.push({
+        pos: new Vector3(0, 0, 1e4), vel: Vector3.Zero(), axis: new Vector3(0, 0, 1), // far behind the board
+        angle: 0, spin: 0, life: 0, ttl: 0.01, size: 1, shape: new Vector3(1, 1, 1),
+      });
+    }
+  }
+
   /** Drop every running effect (used on restart). Pending animate() promises never resolve. */
   clear() {
     this.tweens = [];
@@ -118,20 +140,29 @@ export class Effects {
     const key = `${finish}:${PALETTE[color]}`; // by actual colour and shape, so a theme change gets fresh shards
     let set = this.sets.get(key);
     if (!set) {
-      const mesh = finish === 'wood'
-        ? CreateBox(`shards-${key}`, { size: 1 }, this.scene)
-        : CreatePolyhedron(`shards-${key}`, { type: finish === 'ice' ? 1 : 0, size: 1 }, this.scene); // octahedron chunks / tetrahedron
+      const shape = (name: string, size: number) => finish === 'wood'
+        ? CreateBox(name, { size }, this.scene)
+        : CreatePolyhedron(name, { type: finish === 'ice' ? 1 : 0, size }, this.scene); // octahedron chunks / tetrahedron
+      const mesh = shape(`shards-${key}`, 1);
+      const hull = shape(`shards-${key}-hull`, 1 + SHARD_HULL);
+      const edge = new StandardMaterial(`shards-${key}-edge`, this.scene);
+      edge.disableLighting = true;
+      edge.emissiveColor = Color3.FromHexString(THEME.outline);
+      edge.cullBackFaces = false; // show only its back faces: a dark rim around the shard in front of it
+      hull.material = edge;
+      hull.alwaysSelectAsActiveMesh = true;
       const mat = createMaterial(this.scene, color);
       mat.emissiveColor = mat.diffuseColor.scale(finish === 'ice' ? 0.9 : 0.8); // tiny flat shards catch little light; let them glow
       if (finish === 'ice') mat.specularPower = 90; // glassy glints (no alpha: it blends oddly with the transparent canvas)
       if (finish === 'wood') mat.specularPower = 16;
       mesh.material = mat;
       mesh.alwaysSelectAsActiveMesh = true; // shards fly anywhere; skip bounding-box culling
-      outline(mesh, SHARD_OUTLINE);
       const buf = new Float32Array(MAX_SHARDS * 16);
-      mesh.thinInstanceSetBuffer('matrix', buf, 16, false);
-      mesh.setEnabled(false);
-      set = { mesh, buf, list: [] };
+      for (const m of [mesh, hull]) {
+        m.thinInstanceSetBuffer('matrix', buf, 16, false);
+        m.setEnabled(false);
+      }
+      set = { mesh, hull, buf, list: [] };
       this.sets.set(key, set);
     }
     return set;
@@ -168,9 +199,11 @@ export class Effects {
         Matrix.ComposeToRef(S.copyFrom(s.shape).scaleInPlace(size), Quaternion.RotationAxisToRef(s.axis, s.angle, Q), s.pos, M);
         M.copyToArray(buf, i * 16);
       });
-      mesh.thinInstanceCount = list.length;
-      if (list.length) mesh.thinInstanceBufferUpdated('matrix');
-      mesh.setEnabled(list.length > 0);
+      for (const m of [mesh, set.hull]) {
+        m.thinInstanceCount = list.length;
+        if (list.length) m.thinInstanceBufferUpdated('matrix');
+        m.setEnabled(list.length > 0);
+      }
     }
   }
 }

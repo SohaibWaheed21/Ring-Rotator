@@ -5,42 +5,52 @@
   "rings": [
     {
       "id": "a",
-      "cx": -205,
-      "cy": 0,
-      "r": 80,
-      "tube": 12,
-      "gapHalf": 0.91,
-      "gapAngle": 3.1416,
-      "color": "c1"
-    },
-    {
-      "id": "b",
       "cx": 0,
       "cy": 0,
       "r": 80,
       "tube": 12,
       "gapHalf": 0.91,
-      "gapAngle": 1.5708,
+      "gapAngle": 2.0944,
+      "color": "c1"
+    },
+    {
+      "id": "b",
+      "cx": -102.5,
+      "cy": -177.5352,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 2.0944,
       "color": "c2"
     },
     {
       "id": "c",
-      "cx": 205,
-      "cy": 0,
+      "cx": 102.5,
+      "cy": -177.5352,
       "r": 80,
       "tube": 12,
       "gapHalf": 0.91,
-      "gapAngle": 0,
+      "gapAngle": 5.7596,
       "color": "c3"
+    },
+    {
+      "id": "d",
+      "cx": -205,
+      "cy": -355.0704,
+      "r": 80,
+      "tube": 12,
+      "gapHalf": 0.91,
+      "gapAngle": 4.1888,
+      "color": "c4"
     }
   ],
   "pins": [
     {
-      "id": "pba",
-      "owner": "b",
+      "id": "pca",
+      "owner": "c",
       "held": "a",
       "halfWidth": 0.12,
-      "attach": 1.5708,
+      "attach": 2.618,
       "len": 45
     },
     {
@@ -48,20 +58,32 @@
       "owner": "b",
       "held": "c",
       "halfWidth": 0.12,
-      "attach": 4.7124,
+      "attach": 4.1888,
+      "len": 45
+    },
+    {
+      "id": "pdb",
+      "owner": "d",
+      "held": "b",
+      "halfWidth": 0.12,
+      "attach": 3.1416,
       "len": 45
     }
   ],
   "meta": {
-    "difficulty": 3.5,
+    "difficulty": 5.5,
     "solution": [
       {
         "ring": "a",
-        "gapAngle": 6.2832
+        "gapAngle": 5.236
       },
       {
         "ring": "c",
         "gapAngle": 3.1416
+      },
+      {
+        "ring": "b",
+        "gapAngle": 4.1888
       }
     ]
   }

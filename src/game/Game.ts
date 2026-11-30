@@ -12,9 +12,13 @@ import type { PlatformAdapter } from '../platform/PlatformAdapter';
 import type { SaveManager } from '../storage/SaveManager';
 import { Score } from './Score';
 import { nextHint } from '../engine/hint';
+import { Sound } from '../audio/Sound';
+import { prewarmFinishes } from '../render/Materials';
 import { UNLOCK_ALL } from '../config';
 import { CHAPTER, themeFor, useTheme } from '../render/palette';
 
+const TICK_ANGLE = 0.22; // radians of turning per tick sound
+const TICK_SLIDE = 18;   // world units of rod sliding per tick sound
 const BUZZ_GAP_MS = 250; // a locked ring reports on every drag step; buzz once, not continuously
 const VIEW_MARGIN = 1.2; // room around the board for the HUD and departing rings
 const FRAMED_MARGIN = 1.35; // themes with decorated edges (bushes, ice) take about a tenth of each side
@@ -25,7 +29,13 @@ export class Game {
   private engine!: Engine;
   private board?: BoardView;
   private lastBuzz = -Infinity;
+  private lastLockSound = -Infinity;
+  private turned = 0; // turning or sliding since the last tick sound
+  private readonly sound = new Sound();
   private run = 0; // bumped on every (re)start, so stale animations cannot finish an old run
+  private prewarmed = false;
+  private prepared?: { index: number; engine: Engine; board: BoardView }; // the next level, built hidden ahead of time
+  private loading = false; // a new board's shaders are still compiling: draw every frame so each ring shows the moment it is ready
   private readonly fx: Effects;
   private readonly score = new Score();
 
@@ -37,14 +47,15 @@ export class Game {
     private readonly save: SaveManager,
   ) {
     this.fx = new Effects(view.scene);
+    view.whileBusy(() => this.loading || this.fx.busy || !!this.board?.busy); // otherwise the scene draws only after a change
     const e = () => this.engine;
     new RotationController(view.canvas, view,
       () => [...e().state.present].flatMap((id) => e().rings.get(id) ?? []),
       {
-        grab: (id) => this.board?.highlight(id, true),
-        rotate: (id, delta) => this.apply(id, e().rotateBy(id, delta)),
-        slide: (id, delta) => this.apply(id, e().slideBy(id, delta)),
-        release: (id) => this.board?.highlight(id, false),
+        grab: (id) => { this.board?.highlight(id, true); this.view.invalidate(); this.sound.play('grab'); },
+        rotate: (id, delta) => this.apply(id, e().rotateBy(id, delta), Math.abs(delta) / TICK_ANGLE),
+        slide: (id, delta) => this.apply(id, e().slideBy(id, delta), Math.abs(delta) / TICK_SLIDE),
+        release: (id) => { this.board?.highlight(id, false); this.view.invalidate(); },
       },
       () => e().presentBars().map((id) => {
         const bar = e().bars.get(id)!;
@@ -58,14 +69,24 @@ export class Game {
     hud.onSettings = () => hud.showSettings(save.settings);
     hud.onHint = () => this.hint();
     hud.onWatchAd = async () => {
-      platform.gameplayStop(); // portals pause the game around an ad
+      platform.gameplayStop(); // portals pause the game and its sound around an ad
+      this.sound.pause();
       const rewarded = await platform.showRewardedAd();
+      this.sound.resume();
       platform.gameplayStart();
       if (!rewarded) return;
       save.addHints(1);
       this.hint(); // spend it right away: that is what the player asked for
     };
-    hud.onSetting = (key, on) => save.setSetting(key, on);
+    hud.onSetting = (key, on) => {
+      save.setSetting(key, on);
+      this.sound.setEnabled(save.settings.sound, save.settings.music);
+    };
+    hud.onButton = () => this.sound.play('click');
+    hud.onGust = (kind) => this.sound.gust(kind);
+    this.sound.setEnabled(save.settings.sound, save.settings.music);
+    addEventListener('pointerdown', () => this.sound.unlock(), true); // browsers allow audio only after a gesture
+    addEventListener('keydown', () => this.sound.unlock(), true);
     hud.onReset = () => {
       save.resetProgress();
       hud.setHints(save.hints);
@@ -85,8 +106,25 @@ export class Game {
   showMenu() {
     if (this.board) this.platform.gameplayStop();
     this.hud.setTheme(themeFor(this.resumeIndex())); // menu colours follow the chapter the player is in
+    this.sound.setTheme(themeFor(this.resumeIndex()).finish);
     const done = this.levels.filter((boards) => this.save.isCompleted(boards[0].id)).length;
     this.hud.showMenu(done ? `Continue · Level ${this.resumeIndex() + 1}` : 'Play', `${done} / ${this.levels.length} levels done`);
+    setTimeout(() => this.prepare(this.resumeIndex()), 200); // build the level Play will open, behind the menu
+  }
+
+  /**
+   * Build level `index` hidden and compile its shaders, so starting it later is instant. Runs
+   * while the menu or the level-complete screen covers the board (in its own theme, then restores).
+   */
+  private prepare(index: number) {
+    if (index >= this.levels.length || this.prepared?.index === index) return;
+    this.prepared?.board.dispose(false);
+    useTheme(themeFor(index));
+    const engine = new Engine(this.levels[index][0]);
+    const board = new BoardView(this.view.scene, engine, this.fx, true);
+    useTheme(themeFor(this.index)); // the board on screen keeps its theme (shards, hint marker)
+    this.prepared = { index, engine, board };
+    void board.compile();
   }
 
   /** Where a returning player continues: the first level not yet completed. */
@@ -104,23 +142,54 @@ export class Game {
     const theme = themeFor(index);
     useTheme(theme); // before the board is built: its materials read the palette
     this.hud.setTheme(theme);
-    if (!sameBoard && index % CHAPTER === 0 && !this.save.isCompleted(boards[0].id)) this.hud.showChapter(index / CHAPTER + 1, theme); // first visit to a chapter
-    this.engine = new Engine(level);
-    this.board = new BoardView(this.view.scene, this.engine, this.fx);
+    this.sound.setTheme(theme.finish);
+    if (!sameBoard && index % CHAPTER === 0 && !this.save.isCompleted(boards[0].id)) { // first visit to a chapter
+      this.hud.showChapter(index / CHAPTER + 1, theme);
+      this.sound.play('chapter');
+    }
+    const ready = this.prepared?.index === index && !sameBoard ? this.prepared : undefined; // another level's stays prepared (Replay, then Next)
+    if (ready) { // built hidden ahead of time (behind the menu or the level-complete screen)
+      this.prepared = undefined;
+      [this.engine, this.board] = [ready.engine, ready.board];
+      this.board.show();
+    } else {
+      this.engine = new Engine(level);
+      this.board = new BoardView(this.view.scene, this.engine, this.fx);
+    }
     this.score.reset();
     this.hud.setLevel(`${index + 1} · ${level.title ?? level.id}`);
     this.hud.setScore(0, true);
     this.hud.setHints(this.save.hints);
     this.hud.hideComplete();
     this.fitView(level, theme.frame ? FRAMED_MARGIN : VIEW_MARGIN);
+    this.loading = true;
+    const run = this.run;
+    this.view.scene.executeWhenReady(() => {
+      if (run !== this.run) return;
+      this.loading = false;
+      this.view.invalidate();
+      this.fx.warm(level.rings.map((r) => r.color)); // then the shard shaders, so the first break does not stall (after the board, not competing with it)
+      if (!this.prewarmed) { // and once per session, the other themes' ring shaders
+        this.prewarmed = true;
+        const ring = this.board?.anyRingMesh();
+        if (ring) void prewarmFinishes(this.view.scene, ring);
+      }
+    });
     this.platform.gameplayStart();
   }
 
   /** Fan a move's events out to the board, score, HUD and save. */
-  private async apply(id: string, res: MoveResult) {
+  private async apply(id: string, res: MoveResult, ticks = 0) {
+    this.view.invalidate();
+    if (res.ok && (this.turned += ticks) >= 1) { this.turned = 0; this.sound.play('tick'); }
     const departed: string[] = [];
     for (const e of res.events) {
-      if (e.type === 'locked') { this.board!.shake(id); this.buzz(15); }
+      if (e.type === 'locked') {
+        this.board!.shake(id);
+        this.buzz(15);
+        const now = performance.now();
+        if (now - this.lastLockSound > BUZZ_GAP_MS) { this.lastLockSound = now; this.sound.play('locked'); }
+      }
       if (e.type === 'departed') departed.push(e.id);
     }
     if (!departed.length) return;
@@ -128,9 +197,9 @@ export class Game {
 
     this.hud.setScore(this.score.addMove(departed.length));
     const run = this.run;
-    await Promise.all(departed.map((d) => this.board!.depart(d)));
+    await Promise.all(departed.map((d, k) => this.board!.depart(d, () => this.sound.shatter(k + 1)))); // cascades climb in pitch
     if (run === this.run && this.engine.isComplete()) {
-      await Promise.all(this.engine.presentBars().map((b) => this.board!.depart(b))); // leftover bars shatter too
+      await Promise.all(this.engine.presentBars().map((b) => this.board!.depart(b, () => this.sound.shatter()))); // leftover bars shatter too
       if (run !== this.run) return;
       this.platform.gameplayStop();
       const best = this.save.best(this.level.id);
@@ -138,6 +207,8 @@ export class Game {
       this.hud.setHints(this.save.hints);
       const hasNext = this.index < this.levels.length - 1;
       const theme = themeFor(this.index);
+      this.sound.play('complete');
+      setTimeout(() => { if (run === this.run && hasNext) this.prepare(this.index + 1); }, 900); // build the next level while the player celebrates (after the last shards)
       this.hud.showComplete({
         level: `Level ${this.index + 1} · ${this.level.title ?? this.level.id}`,
         score: this.score.total,
@@ -159,6 +230,7 @@ export class Game {
     this.save.useHint();
     this.hud.setHints(this.save.hints);
     this.board.hint(move);
+    this.sound.play('hint');
     this.hud.toast('bar' in move ? 'Slide the glowing rod' : 'Turn the glowing ring until its gap reaches the circle');
   }
 

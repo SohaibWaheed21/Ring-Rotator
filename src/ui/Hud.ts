@@ -5,7 +5,7 @@ import { CHAPTER, themeFor, type Theme } from '../render/palette';
 import { GAME_TITLE } from '../config';
 import type { Settings } from '../storage/SaveManager';
 import { frameLayers } from './frames';
-import { Breeze } from './Breeze';
+import { Breeze, type BreezeKind } from './Breeze';
 
 const COUNT_UP_MS = 600;
 const CONFIRM_MS = 3000;
@@ -29,6 +29,8 @@ export class Hud {
   onSettings = () => {};
   onHint = () => {};
   onWatchAd = () => {};
+  onButton = () => {};       // any button pressed (click sound)
+  onGust = (_kind: BreezeKind) => {};
 
   private readonly levelEl: HTMLElement;
   private readonly scoreEl: HTMLElement;
@@ -125,6 +127,8 @@ export class Hud {
       </div>`;
     const $ = (sel: string) => root.querySelector<HTMLElement>(sel)!;
     this.breeze = new Breeze($('.breeze'), frame);
+    this.breeze.onGust = (kind) => this.onGust(kind);
+    root.addEventListener('click', (e) => { if ((e.target as Element).closest('button')) this.onButton(); });
     this.levelEl = $('.level');
     this.scoreEl = $('.score');
     this.overlay = $('.overlay.complete');

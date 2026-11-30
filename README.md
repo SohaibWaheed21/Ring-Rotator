@@ -14,8 +14,9 @@ name: RingLoop. Full design and milestone plan: [gameplan.md](gameplan.md).
 |---|---|
 | M0-M5: setup, visual prototype, rules engine, first level, rules checked against the reference game, level system | done |
 | M6: extra mechanics (pin sliding, slide bars and stop rods) | done; bombs dropped for now |
-| M7: UI and polish (menus, themes per ten levels, settings) | nearly done (power-ups left), see [docs/ui-plan.md](docs/ui-plan.md) |
-| M8-M9: audio, performance, publishing on web portals | later |
+| M7: UI and polish | done |
+| M8: audio (synthesized, no files) and performance | done |
+| M9: publishing on web portals | next |
 
 30 original levels, generated and checked by a
 solver so every level is solvable.

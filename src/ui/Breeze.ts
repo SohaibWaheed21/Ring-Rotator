@@ -15,6 +15,7 @@ const between = ([lo, hi]: [number, number]) => lo + Math.random() * (hi - lo);
 export class Breeze {
   private kind: BreezeKind | null = null;
   private timer = 0;
+  onGust = (_kind: BreezeKind) => {}; // e.g. to play the wind sound
 
   /** `layer`: where streaks and particles fly (above the board, below the HUD); `frame`: the screen edges. */
   constructor(private readonly layer: HTMLElement, private readonly frame: HTMLElement) {}
@@ -39,6 +40,7 @@ export class Breeze {
     this.frame.classList.add('gust');
 
     const ice = this.kind === 'ice';
+    this.onGust(this.kind!);
     this.spawn('streak', ice ? 12 : 9, () => `top:${5 + Math.random() * 90}%; width:${80 + Math.random() * 160}px;` +
       `animation-duration:${(ice ? 0.7 : 1.1) + Math.random() * 0.6}s; animation-delay:${Math.random() * 1.3}s`);
     this.spawn(ice ? 'flake' : 'leaf', ice ? 24 : 6, () => `top:${5 + Math.random() * 90}%;` +
