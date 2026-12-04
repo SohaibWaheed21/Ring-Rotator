@@ -31,12 +31,27 @@ const BIG_GAP = 0.5;          // a big ring's gap, in radians (the normal one wo
 const MAX_OWNED = 4;          // no ring owns more pins than this (reference hubs own at most 4)
 const ROD_WIDTH = 6;          // stop rod half thickness
 const ROD_REACH = 0.4;        // how far past each ring's centre a rod reaches (fraction of the radius)
+// Bar pieces outside a ring (the bar chapter, patterns from reference levels 21-30): the bar's centre
+// line runs PIECE_D from the ring's centre, just clear of its tube, so the ring's stub can hook it.
+const PIECE_D = R + TUBE + ROD_WIDTH + 8;
+const CAGE_W = 102;           // a cage's arms run this far to each side of the ring (outside its tube)
+const CAGE_ARM = 150;         // and this far back, past the ring's centre
+const BEND_ARM = 120;         // an L-bar's arm turns in this far
 const PALETTE_KEYS = ['c1', 'c2', 'c3', 'c4', 'c5'];
 const HEX: [number, number][] = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]]; // axial neighbours
 
 type Cell = [q: number, r: number];
 interface RingSpec { x: number; y: number; r?: number; closed?: boolean; color?: string; } // color: a picture board's own colour
-export interface Spec { title: string; rings: RingSpec[]; pins: [owner: number, held: number][]; rods?: [number, number][]; }
+/**
+ * A bar piece built outside ring `ring`, on the side facing `dir` (radians):
+ * edge: a straight bar along that side (any ring lined up along it is hooked too);
+ * bend: an edge bar whose far end turns in (an L), so it may only slide out one way;
+ * cage: a U around the ring, open toward the board, slid off outward.
+ * `a`, `b`: how far the bar runs to either side (edge, bend).
+ */
+type PieceKind = 'edge' | 'bend' | 'cage';
+interface Piece { kind: PieceKind; ring: number; dir: number; a: number; b: number; }
+export interface Spec { title: string; rings: RingSpec[]; pins: [owner: number, held: number][]; rods?: [number, number][]; pieces?: Piece[]; }
 interface Board { rings: RingSpec[]; edges: [number, number][]; } // positions + pairs that may share a pin
 
 const idOf = (i: number) => String.fromCharCode(97 + i);
@@ -46,7 +61,7 @@ const isNeighbour = (a: Cell, b: Cell) => HEX.some(([dq, dr]) => a[0] + dq === b
 const has = (cells: Cell[], c: Cell) => cells.some((d) => d[0] === c[0] && d[1] === c[1]);
 
 /** Small seeded PRNG (mulberry32), so the same command always produces the same levels. */
-function rng(seed: number) {
+export function rng(seed: number) {
   return () => {
     seed = (seed + 0x6d2b79f5) | 0;
     let t = Math.imul(seed ^ (seed >>> 15), 1 | seed);
@@ -90,6 +105,22 @@ function grow(cells: Cell[], n: number, rand: () => number, ok: (c: Cell) => boo
 
 const TEMPLATES = {
   cluster: (n: number, rand: () => number) => hexBoard(grow([[0, 0]], n, rand)),
+
+  /** A fixed picture: a snowflake, a centre with six arms two rings long (13 rings; n ignored). */
+  snowflake(_n: number, _rand: () => number) {
+    const cells: Cell[] = [[0, 0]];
+    for (const [dq, dr] of HEX) cells.push([dq, dr], [2 * dq, 2 * dr]);
+    const b = hexBoard(cells);
+    // pink centre, inner ring alternating teal and violet (neighbours differ), blue tips
+    const around = HEX.map(([dq, dr]) => Math.atan2(hexXY([dq, dr])[1], hexXY([dq, dr])[0]));
+    const order = [...around.keys()].sort((i, j) => around[i] - around[j]); // the inner ring in angle order
+    b.rings[0].color = 'c1';
+    order.forEach((h, k) => {
+      b.rings[1 + 2 * h].color = k % 2 ? 'c3' : 'c4';
+      b.rings[2 + 2 * h].color = 'c2';
+    });
+    return b;
+  },
 
   /** A fixed picture: a flower (centre and six petals) on a short stem with two leaves (10 rings; n ignored). */
   sunflower(_n: number, _rand: () => number) {
@@ -155,7 +186,7 @@ const TEMPLATES = {
 type Shape = keyof typeof TEMPLATES;
 
 /** Pins along a board's edges: a spanning tree plus a few extras, random direction, a few closed rings. */
-function randomSpec(shape: Shape, n: number, closed: number, extra: number, rods: number, rand: () => number, title: string): Spec | null {
+export function randomSpec(shape: Shape, n: number, closed: number, extra: number, rods: number, rand: () => number, title: string, kinds: PieceKind[] = []): Spec | null {
   const { rings, edges } = TEMPLATES[shape](n, rand);
   const inTree = new Set([0]);
   const chosen: [number, number][] = [];
@@ -187,7 +218,21 @@ function randomSpec(shape: Shape, n: number, closed: number, extra: number, rods
     used.add(a).add(b);
   }
   if (rodPairs.length < rods) return null;
-  return { title, rings: rings.map((r, i) => ({ ...r, closed: closedSet.has(i) })), pins, rods: rodPairs };
+
+  // Bar pieces on outer sides: a ring per piece (not a rod ring or a big ring), facing away from the
+  // board's middle (to the nearest 30 deg, give or take one step). Bad placements fail lint later.
+  const mx = rings.reduce((t, r) => t + r.x, 0) / rings.length, my = rings.reduce((t, r) => t + r.y, 0) / rings.length;
+  const outer = shuffle([...rings.keys()].filter((i) => !used.has(i) && !rings[i].r), rand)
+    .sort((i, j) => Math.hypot(rings[j].x - mx, rings[j].y - my) - Math.hypot(rings[i].x - mx, rings[i].y - my));
+  const pieces: Piece[] = [];
+  for (const kind of kinds) {
+    const i = outer[pieces.length];
+    if (i === undefined) return null;
+    const step = Math.PI / 6;
+    const dir = (Math.round(Math.atan2(rings[i].y - my, rings[i].x - mx) / step) + Math.floor(rand() * 3) - 1) * step;
+    pieces.push({ kind, ring: i, dir, a: 70 + rand() * 60, b: kind === 'bend' ? 100 + rand() * 30 : 70 + rand() * 60 });
+  }
+  return { title, rings: rings.map((r, i) => ({ ...r, closed: closedSet.has(i) })), pins, rods: rodPairs, pieces };
 }
 
 // ---- spec -> LevelDef ----
@@ -230,11 +275,29 @@ export function build(spec: Spec, id: string, rand = rng(1)): LevelDef {
     rodGap.set(b, Math.atan2(specs[a].y - specs[b].y, specs[a].x - specs[b].x));
   }
 
+  // Pieces: each a bar (points in the ring's frame: along u = outward, t = sideways) plus the rings hooked onto it.
+  const pieceBars = (spec.pieces ?? []).map((pc) => {
+    const c = specs[pc.ring], ux = Math.cos(pc.dir), uy = Math.sin(pc.dir), tx = -uy, ty = ux;
+    const at = (pu: number, pt: number): [number, number] => [round(c.x + pu * ux + pt * tx), round(c.y + pu * uy + pt * ty)];
+    const D = PIECE_D;
+    if (pc.kind === 'cage') {
+      return { points: [at(D - CAGE_ARM, -CAGE_W), at(D, -CAGE_W), at(D, CAGE_W), at(D - CAGE_ARM, CAGE_W)], axis: pc.dir,
+        clamps: [at(D - CAGE_ARM / 2, -CAGE_W), at(D - CAGE_ARM / 2, CAGE_W)], hooks: [pc.ring], dir: pc.dir };
+    }
+    const hooks = specs.flatMap((r, j) => { // rings whose side lines up with this bar
+      const du = (r.x - c.x) * ux + (r.y - c.y) * uy, dt = (r.x - c.x) * tx + (r.y - c.y) * ty;
+      return Math.abs(du) < 4 && dt > -pc.a + 30 && dt < pc.b - 30 && !big(j) ? [j] : [];
+    });
+    const points = [at(D, -pc.a), at(D, pc.b), ...(pc.kind === 'bend' ? [at(D - BEND_ARM, pc.b)] : [])];
+    return { points, axis: pc.dir + Math.PI / 2, clamps: [at(D, (pc.b - pc.a) / 2)], hooks, dir: pc.dir };
+  });
+  const hookDirs = (i: number) => pieceBars.flatMap((pb) => (pb.hooks.includes(i) ? [pb.dir] : []));
+
   // Gap: of 48 directions, the one furthest from this ring's pins (and, less strongly, its neighbours).
   const rings: RingDef[] = specs.map((s, i) => {
     const gapHalf = s.closed ? null : big(i) ? BIG_GAP : GAP_HALF;
     const window = (gapHalf ?? 0) - PIN_HALF_WIDTH;
-    const pinDirs = spec.pins.flatMap(([o, h], k) => (o === i || h === i ? [Math.atan2(geo[k].end[1] - s.y, geo[k].end[0] - s.x)] : []));
+    const pinDirs = [...spec.pins.flatMap(([o, h], k) => (o === i || h === i ? [Math.atan2(geo[k].end[1] - s.y, geo[k].end[0] - s.x)] : [])), ...hookDirs(i)];
     const nearDirs = specs.flatMap((t, j) => (near(i, j) ? [Math.atan2(t.y - s.y, t.x - s.x)] : []));
     let best = 0, bestScore = -Infinity;
     for (let k = 0; k < 48 && gapHalf !== null; k++) {
@@ -263,6 +326,15 @@ export function build(spec: Spec, id: string, rand = rng(1)): LevelDef {
       points: [[round(A.x - ux * reach), round(A.y - uy * reach)], [round(B.x + ux * reach), round(B.y + uy * reach)]],
       clamps: [[round((A.x + B.x) / 2), round((A.y + B.y) / 2)]],
     };
+  });
+  pieceBars.forEach((pb, k) => {
+    const barId = `S${bars.length + 1}`;
+    bars.push({ id: barId, width: ROD_WIDTH, axis: round(wrap(pb.axis)), color: 'rod', points: pb.points, clamps: pb.clamps });
+    for (const h of pb.hooks) pins.push({ // the ring's stub reaches out onto the bar
+      id: `p${idOf(h)}${barId}`, owner: idOf(h), held: barId, halfWidth: PIN_HALF_WIDTH,
+      attach: round(wrap(pb.dir - rings[h].gapAngle)), len: round(PIECE_D - specs[h].r),
+    });
+    void k;
   });
   return { schema: 1, id, title: spec.title, rings, pins, ...(bars.length ? { bars } : {}) };
 }
@@ -311,9 +383,10 @@ const TUTORIAL: Spec[] = [
  * A `Goal` filters candidates: at least `setup` planning moves (moves that free nothing yet), a chain
  * reaction of at least `cascade` rings in one move, and difficulty inside `diff`.
  */
-interface Goal { setup?: number; cascade?: number; moves?: number; diff?: [number, number]; }
+interface Goal { setup?: number; cascade?: number; moves?: number; diff?: [number, number]; pieces?: PieceKind[]; allBars?: boolean; pool?: number; }
 const meets = (r: Rated, g: Goal) => r.setup >= (g.setup ?? 0) && r.cascade >= (g.cascade ?? 0) && r.moves >= (g.moves ?? 0)
-  && (!g.diff || (r.difficulty >= g.diff[0] && r.difficulty <= g.diff[1]));
+  && (!g.diff || (r.difficulty >= g.diff[0] && r.difficulty <= g.diff[1]))
+  && (!g.allBars || (r.level.bars ?? []).every((b) => r.level.meta?.solution?.some((m) => 'bar' in m && m.bar === b.id))); // every bar has a job
 type Kind = 'breather' | 'normal' | 'peak';
 const PICK: Record<Kind, number> = { breather: 0.25, normal: 0.55, peak: 0.85 };
 const SLOTS: [title: string, n: number, shape: Shape, closed: number, kind: Kind, rods: number, goal?: Goal][] = [
@@ -336,27 +409,32 @@ const SLOTS: [title: string, n: number, shape: Shape, closed: number, kind: Kind
   ['Lattice', 7, 'chain', 1, 'breather', 0],
   ['Spindle', 9, 'flower', 2, 'normal', 1],
   ['Anchor', 10, 'cluster', 2, 'peak', 2],
-  ['Cascade', 8, 'nest', 1, 'breather', 0],
-  ['Meridian', 10, 'block', 2, 'normal', 1],
-  ['Gearbox', 11, 'symmetric', 2, 'normal', 2],
-  ['Chain Mail', 8, 'cluster', 1, 'breather', 1],
-  ['Pendulum', 11, 'flower', 2, 'normal', 1],
-  ['Labyrinth', 12, 'chain', 2, 'peak', 0],
-  ['Constellation', 9, 'nest', 2, 'breather', 0],
-  ['Knot Garden', 12, 'symmetric', 2, 'normal', 2],
-  ['Grand Orrery', 13, 'cluster', 3, 'normal', 2],
-  ['Last Light', 14, 'block', 3, 'peak', 2],
+  // 21-30: the bar chapter (Frosty Peaks, 2026-11-30). One bar idea per level at first (hooks on an edge bar,
+  // L-bars, cages), then mixes; a pure-ring peak at 26, a bar peak at 29, a snowflake picture finale at 30.
+  ['Cascade', 8, 'nest', 0, 'breather', 0, { pieces: ['edge'], allBars: true, diff: [13, 15.5], pool: 12 }],
+  ['Meridian', 9, 'block', 1, 'normal', 0, { pieces: ['bend', 'edge'], allBars: true, setup: 1, diff: [16, 18.5], pool: 12 }],
+  ['Gearbox', 10, 'cluster', 1, 'normal', 0, { pieces: ['cage', 'edge'], allBars: true, setup: 1, diff: [17, 19.5], pool: 12 }],
+  ['Chain Mail', 8, 'cluster', 1, 'breather', 0, { pieces: ['cage', 'edge'], allBars: true, diff: [14, 16.5], pool: 12 }],
+  ['Pendulum', 10, 'flower', 2, 'normal', 1, { pieces: ['bend', 'cage'], allBars: true, setup: 1, diff: [18, 20.5], pool: 12 }],
+  ['Labyrinth', 12, 'cluster', 2, 'peak', 0, { setup: 2, diff: [20, 23], pool: 12 }],                  // pure-ring peak (compact: a long chain drew the rings too small)
+  ['Constellation', 9, 'nest', 2, 'breather', 0, { pieces: ['edge', 'cage'], allBars: true, diff: [15, 17.5], pool: 12 }],
+  ['Knot Garden', 10, 'cluster', 2, 'normal', 0, { pieces: ['cage', 'edge'], allBars: true, setup: 1, diff: [19, 23], pool: 12 }],
+  ['Grand Orrery', 11, 'cluster', 2, 'peak', 0, { pieces: ['cage', 'bend', 'edge'], allBars: true, setup: 1, diff: [20, 26], pool: 12 }], // bar peak
+  ['Snowflake', 13, 'snowflake', 1, 'peak', 0, { pieces: ['cage', 'edge'], allBars: true, setup: 1, diff: [21, 29], pool: 12 }], // picture finale
 ];
 const VARIANTS = 2;  // boards per generated level
 const POOL = 24;     // candidates rated per slot
+const LEVEL_TIME_MS = 8 * 60_000; // per level: past this, settle for the boards found so far (at least 2 per variant)
 
 /** Each entry: the boards of one level (tutorial levels have one, generated levels VARIANTS). */
 /** `only`: level numbers to generate (others come back empty); all when omitted. */
-export function buildSet(only?: Set<number>): Rated[][] {
+/** `onLevel` gets each level's boards as soon as they are picked (so a long run never loses finished levels). */
+export function buildSet(only?: Set<number>, onLevel: (num: number, boards: Rated[]) => void = () => {}): Rated[][] {
   const out: Rated[][] = TUTORIAL.map((spec, i) => {
     const level = build(spec, `o-${String(i + 1).padStart(3, '0')}`);
     const rated = rate(level);
     if (!rated) throw new Error(`Tutorial level ${i + 1} (${spec.title}): ${JSON.stringify(lintLevel(level))}`);
+    onLevel(i + 1, [rated]);
     return [rated];
   });
   SLOTS.forEach(([title, n, shape, closed, kind, rods, goal = {}]) => {
@@ -364,9 +442,12 @@ export function buildSet(only?: Set<number>): Rated[][] {
     if (only && !only.has(num)) return void out.push([]);
     const extra = 0.05 + (0.1 * Math.max(0, num - 9)) / 22; // sparse: about one pin per ring (same values as before for levels 9-30)
     const pool: Rated[] = [];
-    for (let seed = 1; pool.length < POOL && seed < 4000; seed++) {
+    const t0 = Date.now();
+    for (let seed = 1; pool.length < (goal.pool ?? POOL) && seed < 4000; seed++) {
+      // shortcut: a time cap makes a slow level's pick depend on machine speed; raise LEVEL_TIME_MS for a full pool
+      if (pool.length >= 2 * VARIANTS && Date.now() - t0 > LEVEL_TIME_MS) break;
       const rand = rng(num * 10_000 + seed);
-      const spec = randomSpec(shape, n, closed, extra, rods, rand, title);
+      const spec = randomSpec(shape, n, closed, extra, rods, rand, title, goal.pieces);
       const rated = spec && rate(build(spec, `o-${String(num).padStart(3, '0')}`, rand));
       if (rated && meets(rated, goal) && (!rods || rated.level.meta?.solution?.some((m) => 'bar' in m))) pool.push(rated); // a rod nobody has to slide is scenery
     }
@@ -382,6 +463,7 @@ export function buildSet(only?: Set<number>): Rated[][] {
     for (const i of order) if (picked.length < VARIANTS && !picked.some((r) => sig(r) === sig(pool[i]))) picked.push(pool[i]);
     if (picked.length < VARIANTS) throw new Error(`Level ${num}: fewer than ${VARIANTS} distinct boards`);
     out.push(picked);
+    onLevel(num, picked);
     console.error(`level ${num} (${shape}, ${n} rings, ${rods} rods): ${pool.length} playable candidates`); // progress
   });
   return out;
@@ -389,15 +471,14 @@ export function buildSet(only?: Set<number>): Rated[][] {
 
 if (process.argv[1]?.endsWith('levelgen.ts')) {
   const nums = process.argv.slice(2).map(Number); // e.g. `node tools/levelgen.ts 12 14`: rebuild only those levels
-  const set = buildSet(nums.length ? new Set(nums) : undefined);
   mkdirSync('src/levels', { recursive: true });
-  for (const f of readdirSync('src/levels')) { // drop stale variants of the levels being rewritten
-    const m = /^level-(\d+).*\.json$/.exec(f);
-    if (m && set[+m[1] - 1]?.length) rmSync(`src/levels/${f}`);
-  }
-  set.forEach((boards, i) => boards.forEach(({ level, moves, setup, cascade, explored, locked, difficulty }, v) => {
-    const file = `src/levels/level-${String(i + 1).padStart(3, '0')}${v ? `-${String.fromCharCode(97 + v)}` : ''}.json`;
+  buildSet(nums.length ? new Set(nums) : undefined, (num, boards) => { // write each level as soon as it is done
+    const tag = String(num).padStart(3, '0');
+    for (const f of readdirSync('src/levels')) if (f.startsWith(`level-${tag}`)) rmSync(`src/levels/${f}`); // drop its stale variants
+    boards.forEach(({ level, moves, setup, cascade, explored, locked, difficulty }, v) => {
+    const file = `src/levels/level-${tag}${v ? `-${String.fromCharCode(97 + v)}` : ''}.json`;
     writeFileSync(file, JSON.stringify(level, null, 2) + '\n');
     console.log(`${file.padEnd(28)} ${level.title!.padEnd(14)} rings ${String(level.rings.length).padStart(2)}  pins ${String(level.pins.length).padStart(2)}  moves ${String(moves).padStart(2)}  setup ${setup}  cascade ${cascade}  locked ${String(locked).padStart(2)}  states ${String(explored).padStart(6)}  difficulty ${difficulty.toFixed(1)}`);
-  }));
+    });
+  });
 }

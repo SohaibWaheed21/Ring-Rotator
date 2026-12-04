@@ -1,5 +1,6 @@
 // PinMesh: builds one pin as a stub from the owner's tube (in the owner's colour, so players
-// can see who holds whom) plus a steel collar wrapped around what it holds (a ring's tube or a bar). Built in
+// can see who holds whom) plus a collar wrapped around what it holds (a ring's tube or a bar): a
+// steel ring, or in the ice theme a small block of ice encasing the tube. Built in
 // the owner's local frame (gap at angle 0) so BoardView can parent it to the owner's ring
 // mesh and it turns with the owner automatically.
 import type { Scene } from '@babylonjs/core/scene';
@@ -9,6 +10,8 @@ import { CreateCylinder } from '@babylonjs/core/Meshes/Builders/cylinderBuilder'
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { Vector3 } from '@babylonjs/core/Maths/math.vector';
 import { cloneOf } from './RingMesh';
+import { createIceBlock } from './BarMesh';
+import { THEME } from './palette';
 import type { PinDef, RingDef } from '../engine/types';
 
 /** What the collar wraps: its thickness and its direction (world angle) where the pin meets it. */
@@ -33,10 +36,14 @@ export function createPinMesh(pin: PinDef, owner: RingDef, held: Held, scene: Sc
   // Collar: a torus around the held tube or bar, its axis along that direction (converted to owner-local).
   const thickness = held.tube * 0.7;
   const along = held.along - owner.gapAngle;
-  const collar = cloneOf(scene, `collar:${held.tube}`, 'collar', () =>
-    CreateTorus('collar', { diameter: 2 * held.tube + thickness, thickness, tessellation: 16 }, scene));
+  const collar = THEME.finish === 'ice'
+    ? cloneOf(scene, `ice-collar:${held.tube}`, 'collar', () => // a block of ice round the tube: long side across it
+      createIceBlock('collar', held.tube * 2.9, held.tube * 2.1, held.tube * 2.7, scene))
+    : cloneOf(scene, `collar:${held.tube}`, 'collar', () =>
+      CreateTorus('collar', { diameter: 2 * held.tube + thickness, thickness, tessellation: 16 }, scene));
   collar.position = dir.scale(owner.r + pin.len);
   collar.rotation.z = along - Math.PI / 2; // a torus's axis is +y; turn it to point along the tube
+  if (THEME.finish === 'ice') collar.rotation.y = 0.55; // turn the ice block on the tube so its faces catch the light differently
   collar.material = collarMat;
   collar.parent = root;
   return root;

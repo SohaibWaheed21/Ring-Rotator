@@ -9,6 +9,7 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import { DynamicTexture } from '@babylonjs/core/Materials/Textures/dynamicTexture';
 import { Texture } from '@babylonjs/core/Materials/Textures/texture';
+import { FresnelParameters } from '@babylonjs/core/Materials/fresnelParameters';
 import { PALETTE, THEME } from './palette';
 
 const GLOW = 0.5;          // self-lit share of the colour: keeps the shadow side bright, never muddy
@@ -130,6 +131,34 @@ export function outline(m: AbstractMesh, width = OUTLINE_WIDTH) {
   m.renderOutline = true;
   m.outlineColor = Color3.FromHexString(THEME.outline);
   m.outlineWidth = width;
+}
+
+const iceBlocks = new WeakMap<Scene, StandardMaterial>();
+
+/**
+ * The ice theme's shackles (pin collars, bar clamps): clear blue ice with white cracks inside
+ * (the frost texture, added as light) and bright glassy edges (Fresnel: faces seen side-on light up),
+ * after a reference photo of an ice block. Self-lit, not lit by the scene's light: blocks face every
+ * way round their rings, and lit ones came out in shadow on one side. One shared material per scene.
+ */
+export function iceBlockMaterial(scene: Scene) {
+  let m = iceBlocks.get(scene);
+  if (m) return m;
+  m = new StandardMaterial('ice-block', scene);
+  const base = Color3.FromHexString(PALETTE.pin);
+  m.disableLighting = true;          // the same shading whichever way a block faces
+  m.diffuseColor = base;
+  m.emissiveColor = Color3.White(); // the Fresnel colours set the self-light
+  const f = new FresnelParameters();
+  f.leftColor = new Color3(0.78, 0.93, 1); // edges seen side-on: bright, glassy
+  f.rightColor = base;                     // faces toward the camera: the clear ice blue
+  f.bias = 0.05;
+  f.power = 2.5;                           // a soft glassy rim on every block
+  m.emissiveFresnelParameters = f;
+  m.emissiveTexture = finishTexture(scene, 'ice'); // white cracks and bubbles
+  m.metadata = { glow: 1 };
+  iceBlocks.set(scene, m);
+  return m;
 }
 
 const shared = new WeakMap<Scene, Map<string, StandardMaterial>>();

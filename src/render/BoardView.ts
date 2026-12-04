@@ -1,5 +1,6 @@
 // BoardView: draws one level. Builds ring, pin and bar meshes, then every frame mirrors the
-// engine state (ring angles, bar offsets, which pins are still active). Plays the locked shake
+// engine state (ring angles, bar offsets). A pin (stub and clip) is part of its owner ring, as in the
+// reference game: it turns with it, stays while it exists, and shatters with it. Plays the locked shake
 // and the departure animations (a freed ring or bar slides clear of what held it, rests a beat, then shatters).
 // It reads the engine and never changes it; Game tells it when to shake or depart.
 // A board can be built hidden ahead of time (the next level, behind the menu or the level-complete
@@ -12,11 +13,11 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { Move } from '../engine/types';
-import { contactAngle, holdRange, type Engine } from '../engine/Engine';
+import { contactAngle, holdRange, pinEnd, type Engine } from '../engine/Engine';
 import { createRingMesh } from './RingMesh';
 import { createPinMesh, type Held } from './PinMesh';
-import { createBarMesh, createClampMesh } from './BarMesh';
-import { createMaterial, createRingMaterial, outline, setGlow, setGrabbed, sharedMaterial } from './Materials';
+import { BAR_LOOK, createBarMesh, createClampMesh } from './BarMesh';
+import { createRingMaterial, iceBlockMaterial, outline, setGlow, setGrabbed, sharedMaterial } from './Materials';
 import { createRingDecor } from './RingDecor';
 import { THEME } from './palette';
 import { SHATTER_TIME, type Effects } from './Effects';
@@ -28,6 +29,8 @@ const SLIDE_DIST = 0.45;  // fraction of the ring radius: well clear of the pins
 const REST_TIME = 0.15;   // seconds it rests, free, before it shatters
 const SHAKE_TIME = 0.35;  // seconds
 const SHAKE_ANGLE = 0.06; // radians
+const PIN_SHARDS = 8;      // pieces in a breaking pin's burst
+const PIN_SHARD_SIZE = 5;  // world units (a ring's pieces are ~2x the tube, 12)
 const HINT_TIME = 4;      // seconds a hint keeps pulsing (or until the piece is grabbed)
 const BAR_EXIT = 4.5;     // a released bar slides this many widths further, clear of its clamp, before it breaks
 const BAR_EXIT_TIME = 0.3; // seconds
@@ -41,7 +44,7 @@ export class BoardView {
   private readonly departing = new Map<string, RingView>(); // owned by the departure animation
   private readonly pins = new Map<string, TransformNode>();
   private readonly bars = new Map<string, RingView>();      // bars on the board (shakeAt unused)
-  private readonly fixtures: Mesh[] = [];                    // clamps: never move
+  private readonly clamps = new Map<string, Mesh>();         // a bar's clamps: never move; break when it leaves
   private readonly observer: Observer<Scene>;
   private hinted?: { id: string; until: number; marker?: Mesh }; // the piece a hint points at
 
@@ -64,23 +67,23 @@ export class BoardView {
     }
     for (const bar of engine.bars.values()) {
       const mesh = createBarMesh(bar, scene);
-      const mat = createMaterial(scene, bar.color);
+      const mat = createRingMaterial(scene, bar.color); // the theme's ring finish (frost, wood grain), so bars match the rings
       mesh.material = mat;
       outline(mesh);
       this.bars.set(bar.id, { mesh, mat, shakeAt: -Infinity });
       const clamps = createClampMesh(bar, scene);
       if (clamps) {
-        clamps.material = sharedMaterial(scene, 'clamp');
+        clamps.material = THEME.finish === 'ice' ? iceBlockMaterial(scene) : sharedMaterial(scene, 'clamp');
         outline(clamps);
-        this.fixtures.push(clamps);
+        this.clamps.set(bar.id, clamps);
       }
     }
-    const collar = sharedMaterial(scene, 'pin');
+    const collar = THEME.finish === 'ice' ? iceBlockMaterial(scene) : sharedMaterial(scene, 'pin');
     for (const p of engine.pins) {
       const owner = engine.rings.get(p.owner)!;
       const ring = engine.rings.get(p.held);
       const bar = engine.bars.get(p.held);
-      const held: Held = ring ? { tube: ring.tube, along: contactAngle(p, owner, ring) + Math.PI / 2 } : { tube: bar!.width, along: bar!.axis };
+      const held: Held = ring ? { tube: ring.tube, along: contactAngle(p, owner, ring) + Math.PI / 2 } : { tube: bar!.width * BAR_LOOK, along: segmentAngle(bar!.points, pinEnd(p, owner)) }; // collar fits the drawn bar
       const node = createPinMesh(p, owner, held, scene, sharedMaterial(scene, owner.color), collar);
       for (const m of node.getChildMeshes()) if (m.name === 'collar') outline(m); // a stub's outline would poke through its owner's tube
       node.parent = this.rings.get(p.owner)!.mesh; // pins ride along with their owner
@@ -91,7 +94,7 @@ export class BoardView {
   }
 
   private meshes() {
-    return [...[...this.rings.values(), ...this.bars.values()].map((r) => r.mesh), ...this.fixtures];
+    return [...[...this.rings.values(), ...this.bars.values()].map((r) => r.mesh), ...this.clamps.values()];
   }
 
   /** Compile this board's shaders now (call on a hidden board, so showing it later costs nothing). */
@@ -183,6 +186,12 @@ export class BoardView {
     if (r.mesh.isDisposed()) return; // board was restarted mid-animation
     onBreak();
     this.fx.shatter(def.color, r.mesh.position.x, r.mesh.position.y, def.r, def.tube, gap, def.gapHalf);
+    for (const p of this.engine.pins) { // its own shackles (stub and clip are part of it) shatter with it
+      const clip = p.owner === id && this.pins.get(p.id)?.getChildMeshes().find((m) => m.name === 'collar');
+      if (!clip) continue;
+      const at = clip.computeWorldMatrix(true).getTranslation();
+      this.fx.shatterAt('pin', at.x, at.y, PIN_SHARD_SIZE, PIN_SHARDS);
+    }
     this.disposeRing(id, r);
     await this.fx.animate(SHATTER_TIME);
   }
@@ -194,7 +203,7 @@ export class BoardView {
     if (clearFx) this.fx.clear();
     for (const [id, r] of [...this.rings, ...this.departing]) this.disposeRing(id, r);
     for (const [id, b] of this.bars) this.disposeBar(id, b);
-    for (const m of this.fixtures) m.dispose();
+    for (const m of this.clamps.values()) m.dispose();
   }
 
   /**
@@ -222,13 +231,18 @@ export class BoardView {
     onBreak();
     this.fx.shatterAlong(def.color, def.points.map(([px, py]) => [px + x, py + y]), def.width);
     this.disposeBar(id, b);
+    const clamps = this.clamps.get(id); // its clamps hold nothing now: they break with it
+    if (clamps) {
+      for (const [cx, cy] of def.clamps) this.fx.shatterAt('clamp', cx, cy, PIN_SHARD_SIZE, PIN_SHARDS);
+      clamps.dispose();
+      this.clamps.delete(id);
+    }
     await this.fx.animate(SHATTER_TIME);
   }
 
   private disposeBar(id: string, b: RingView) {
     this.bars.delete(id);
     this.departing.delete(id);
-    for (const p of this.engine.pins) if (p.held === id) this.pins.get(p.id)?.setEnabled(false);
     b.mesh.dispose();
     b.mat.dispose();
   }
@@ -249,8 +263,6 @@ export class BoardView {
       const o = this.engine.state.offset[id], a = this.engine.bars.get(id)!.axis;
       b.mesh.position.set(o * Math.cos(a), o * Math.sin(a), 0);
     }
-    // Pins of a ring that is sliding away stay visible until it is clear of them.
-    for (const p of this.engine.pins) this.pins.get(p.id)?.setEnabled(this.engine.isActive(p) || this.departing.has(p.held) || this.departing.has(p.owner));
     const h = this.hinted;
     if (h && now > h.until) this.endHint();
     else if (h) {
@@ -260,4 +272,16 @@ export class BoardView {
       h.marker?.scaling.setAll(0.85 + 0.25 * k);
     }
   }
+}
+
+/** Direction of the bar segment nearest to (x, y): a collar on a bent bar lines up with the part it grips. */
+function segmentAngle(points: [number, number][], [x, y]: [number, number]) {
+  let best = 0, bestD = Infinity;
+  for (let i = 1; i < points.length; i++) {
+    const [[ax, ay], [bx, by]] = [points[i - 1], points[i]];
+    const dx = bx - ax, dy = by - ay, t = Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / (dx * dx + dy * dy || 1)));
+    const d = Math.hypot(x - ax - t * dx, y - ay - t * dy);
+    if (d < bestD) [best, bestD] = [Math.atan2(dy, dx), d];
+  }
+  return best;
 }

@@ -79,6 +79,8 @@ Owner turns are evaluated in small steps (at most 0.02 rad) so a tip can never j
 
 **R5. Detaching** [follows from R4]. When an owner turns and a *clear* pin's tip leaves the held tube (it passes out through the gap, drifting more than the slack), that pin is added to `state.detached` permanently.
 
+**Shackles (2026-12-03):** pins stay in place until the ring they hold has gone; they break (a small burst) just after it shatters. A freed pin still grips again if the gap turns away (E3 not confirmed otherwise).
+
 **R6. Departure.** A ring departs when **every active pin touching it is clear**, where "touching" means pins it owns and pins that hook it. A ring with no active pins at all also departs. Departure is permanent and **automatic**; there is no separate tap. Resolve to a fixed point:
 ```ts
 function resolveDepartures(): string[] {

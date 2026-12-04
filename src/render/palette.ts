@@ -75,8 +75,8 @@ const ICE: Theme = {
     c3: '#7b4dff', // aurora violet
     c4: '#00b39f', // icy teal
     c5: '#ff9f1c', // warm mitten orange
-    pin: '#ffffff', // snow-white collars
-    clamp: '#1d2b55', // deep navy
+    pin: '#4aa6df', // ice blocks (collars, clamps): clear ice blue
+    clamp: '#4aa6df', // ice-block clamps
     rod: '#9db4d6', // frosted steel
     decor: '#8fd0f5', // ice crystals on the rings
     ice: '#e6f6ff', // clear ice (shatter chunks)

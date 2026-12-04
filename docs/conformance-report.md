@@ -68,8 +68,9 @@ clear window.
 1. **Applied:** `GAP_HALF` default 0.91 rad (P2 passed); `ROTATION_MODE` free confirmed (E2);
    R4 `ownedPinsClear` confirmed (F1, F2) with the physical reason noted under R4.
 2. **Applied (G1, round 3):** R4/R5 rewritten as pin sliding with slack; the old `ROTATION_POLICY` and `DETACH_ANGLE` are gone.
-3. **Still open:** E3 (does a cleared pin re-engage when the gap turns away?). Our model says
-   yes; it only matters for unusual move orders.
+3. **E3 (2026-12-03):** the developer first said a freed pin shatters at once, then corrected it: shackles
+   break only after their ring has shattered. The model keeps pins until the ring leaves (a freed pin
+   grips again if the gap turns away); the game shows them breaking right after the ring shatters.
 4. **6.7 golden replays.** G1 to G5 now run against the private fixtures (done; see
    `tests/reference.test.ts`). G1 and G3 also run on our own generic boards.
 5. **Applied (G2, G3, G4):** slide bars and stop rods (6.3b) built: engine, solver, lint,

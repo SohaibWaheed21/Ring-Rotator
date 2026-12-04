@@ -82,6 +82,11 @@ export class Effects {
     });
   }
 
+  /** A small burst at one point (a freed pin breaking). */
+  shatterAt(color: string, x: number, y: number, size: number, count: number) {
+    this.burst(color, size, () => { const a = Math.random() * TAU; return [x, y, Math.cos(a), Math.sin(a)]; }, count);
+  }
+
   /** Burst a bar into shards spread along its centre-line (world points). */
   shatterAlong(color: string, points: [number, number][], width: number) {
     this.burst(color, width, () => {
@@ -93,9 +98,9 @@ export class Effects {
   }
 
   /** Spawn shards; `place()` gives each one a start point and an outward direction. */
-  private burst(color: string, size: number, place: () => [x: number, y: number, dx: number, dy: number]) {
+  private burst(color: string, size: number, place: () => [x: number, y: number, dx: number, dy: number], count = SHARDS_PER_RING) {
     const pieces = PIECES[THEME.finish];
-    for (let i = 0; i < SHARDS_PER_RING; i++) {
+    for (let i = 0; i < count; i++) {
       let pick = Math.random(), piece = pieces[0];
       for (const p of pieces) if ((pick -= p.share) < 0) { piece = p; break; }
       const set = this.shardSet(piece.key ?? color);

@@ -35,7 +35,6 @@ export class Game {
   private run = 0; // bumped on every (re)start, so stale animations cannot finish an old run
   private prewarmed = false;
   private prepared?: { index: number; engine: Engine; board: BoardView }; // the next level, built hidden ahead of time
-  private loading = false; // a new board's shaders are still compiling: draw every frame so each ring shows the moment it is ready
   private readonly fx: Effects;
   private readonly score = new Score();
 
@@ -47,7 +46,7 @@ export class Game {
     private readonly save: SaveManager,
   ) {
     this.fx = new Effects(view.scene);
-    view.whileBusy(() => this.loading || this.fx.busy || !!this.board?.busy); // otherwise the scene draws only after a change
+    view.whileBusy(() => this.fx.busy || !!this.board?.busy); // otherwise the scene draws only after a change
     const e = () => this.engine;
     new RotationController(view.canvas, view,
       () => [...e().state.present].flatMap((id) => e().rings.get(id) ?? []),
@@ -162,11 +161,9 @@ export class Game {
     this.hud.setHints(this.save.hints);
     this.hud.hideComplete();
     this.fitView(level, theme.frame ? FRAMED_MARGIN : VIEW_MARGIN);
-    this.loading = true;
     const run = this.run;
     this.view.scene.executeWhenReady(() => {
       if (run !== this.run) return;
-      this.loading = false;
       this.view.invalidate();
       this.fx.warm(level.rings.map((r) => r.color)); // then the shard shaders, so the first break does not stall (after the board, not competing with it)
       if (!this.prewarmed) { // and once per session, the other themes' ring shaders

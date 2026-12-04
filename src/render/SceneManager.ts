@@ -83,6 +83,9 @@ export class SceneManager {
       if (this.dirty <= 0 && !this.busy()) return;
       this.dirty--;
       this.scene.render();
+      // Something drawn this frame may still be compiling (shaders compile in the background, and a
+      // revealed board switches its pins on during the frame): keep drawing until all of it is ready.
+      if (!this.scene.isReady(false)) this.dirty = Math.max(this.dirty, 1);
     });
   }
 

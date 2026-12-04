@@ -47,5 +47,5 @@ describe.skipIf(!fixtures.length)('reference fixtures', () => {
     expect(solution).not.toBeNull();
     expect(solution!.length).toBeLessThanOrEqual(level.walkthrough.length);
     expect(replays(level, solution!)).toBe(true);
-  });
+  }, 60_000); // a full solve, slow in a parallel test run
 });

@@ -247,6 +247,8 @@ Owner turns are evaluated in small steps (at most 0.02 rad) so a tip can never j
 
 **R5. Detaching** [follows from R4]. When an owner turns and a *clear* pin's tip leaves the held tube (it passes out through the gap, drifting more than the slack), that pin is added to `state.detached` permanently.
 
+**Shackles (2026-12-03):** pins stay in place until the ring they hold has gone; they break (a small burst) just after it shatters. A freed pin still grips again if the gap turns away (E3 not confirmed otherwise).
+
 **R6. Departure.** A ring departs when **every active pin touching it is clear**, where "touching" means pins it owns and pins that hook it. A ring with no active pins at all also departs. Departure is permanent and **automatic**; there is no separate tap. Resolve to a fixed point:
 ```ts
 function resolveDepartures(): string[] {
@@ -462,6 +464,8 @@ Because rotation is free, only a few angles matter for each ring: angles where i
 
 ### 10.4 Generator (Milestone 5)
 Build levels **in reverse** so solvability is guaranteed: start from the last ring to leave and add rings and pins that must leave before it, following templates. Then run lint and the solver, and score difficulty. Hand-tune the first levels; use templates for the middle; use constrained generation for later ones.
+
+**As built (2026-12-01, tools/levelgen.ts):** forward random generation on templates (cluster, chain, block, flower, symmetric, nest, and two fixed picture boards: Sunflower for level 10, Snowflake for level 30), then lint, solve and rate; per-level **goals** filter candidates (planning moves, chain-reaction size, difficulty window, required bar pieces, every bar needed). **Bar pieces** for the bar chapter (21-30), patterns from reference levels 21-30 built on our own boards: *edge* bars that hook the rings lined up along them, *L-bars* whose arm turns in, and *cages* (a U around a hooked ring), plus the straight stop rods between two rings. Each level is written as soon as it is picked; a level gives up searching after 8 minutes and uses the boards found so far.
 
 ### 10.5 Dev editor (`editor.html`, dev only)
 Drag rings and pins, rotate gaps, add a pin by dragging from an owner to a held ring, show the diagram overlay for reference tracing (private), run lint and the solver, export JSON. Excluded from production builds. This is the main tool for authoring both our original levels and the private reference fixtures.
