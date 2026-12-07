@@ -121,6 +121,38 @@ button[hidden] { display: none; }
   animation: pop-in 0.25s ease-out;
 }
 .toast[hidden] { display: none; }
+
+/* Tutorial coach: a speech bubble over the board (tap to dismiss where allowed), a hand that swipes to
+   show a drag, and the hint bulb pulsing while the bubble points at it. */
+.coach {
+  position: absolute; left: 50%; bottom: calc(var(--fs) + 16px); transform: translateX(-50%);
+  margin: 0; padding: 12px 20px; max-width: min(84vw, 420px); width: max-content; text-align: center;
+  background: var(--panel); border: 3px solid var(--line); border-radius: 18px;
+  font-size: 18px; line-height: 1.35; box-shadow: 0 5px 0 var(--line);
+  animation: coach-in 0.25s ease-out; cursor: default;
+}
+.coach.to-hint { left: auto; bottom: auto; transform: none; position: fixed; }
+.coach.to-hint::before { /* the arrow up to the bulb */
+  content: ''; position: absolute; top: -12px; right: calc(var(--arrow) - 10px);
+  border: 10px solid transparent; border-top: 0; border-bottom: 12px solid var(--line);
+}
+.coach[hidden], .coach-hand[hidden] { display: none; }
+.coach-hand {
+  position: fixed; pointer-events: none; font-size: 44px; line-height: 1;
+  transform: translate(-30%, -10%); /* the fingertip on the point */
+  animation: swipe 1.6s ease-in-out infinite;
+  filter: drop-shadow(0 3px 0 rgba(0, 0, 0, 0.25));
+}
+@keyframes coach-in { from { scale: 0.85; opacity: 0; } }
+@keyframes swipe {
+  0% { opacity: 0; translate: 0 0; }
+  15% { opacity: 1; translate: 0 0; scale: 0.9; }
+  75% { opacity: 1; translate: var(--dx) var(--dy); scale: 0.9; }
+  100% { opacity: 0; translate: var(--dx) var(--dy); }
+}
+.hint-btn.pulse { animation: bulb 1s ease-in-out infinite; }
+@keyframes bulb { 50% { transform: scale(1.18); box-shadow: 0 0 0 6px var(--accent); } }
+@media (prefers-reduced-motion: reduce) { .coach-hand, .hint-btn.pulse { animation: none; } }
 .ad-offer .watch-ad { background: var(--accent); color: #fff; }
 
 /* Level complete: cheer, big counting score, best badge, confetti. */
@@ -159,6 +191,18 @@ button[hidden] { display: none; }
 /* Frame: the theme's decorated screen edges (src/ui/frames.ts), behind the board. */
 .frame { position: fixed; inset: 0; pointer-events: none; }
 .frame i { position: absolute; }
+.frame[data-kind='sky']::before { /* the sun's rays, turning slowly; the sun moves across the sky over chapter 1 (Hud.setTheme) */
+  content: ''; position: absolute; z-index: -1; left: var(--sunX); top: var(--sunY); translate: -50% -50%;
+  width: calc(var(--fs) * 3); aspect-ratio: 1; border-radius: 50%;
+  background: repeating-conic-gradient(color-mix(in srgb, var(--sun) 65%, #fff) 0 9deg, transparent 9deg 30deg);
+  mask: radial-gradient(circle, #000 40%, transparent 70%); animation: spin 60s linear infinite;
+}
+.frame[data-kind='sky']::after { /* the sun */
+  content: ''; position: absolute; z-index: -1; left: var(--sunX); top: var(--sunY); translate: -50% -50%;
+  width: calc(var(--fs) * 1.4); aspect-ratio: 1; border-radius: 50%;
+  background: var(--sun); border: 3px solid #23264a; box-shadow: inset -8px -8px 0 color-mix(in srgb, var(--sun) 80%, #e0560f);
+}
+@media (prefers-reduced-motion: reduce) { .frame[data-kind='sky']::before { animation: none; } }
 .frame .top { top: 0; left: -20px; right: -20px; height: var(--fs); background: var(--frame-top) left top / auto 100% repeat-x; }
 .frame .bottom { bottom: 0; left: -20px; right: -20px; height: var(--fs); background: var(--frame-bottom) left bottom / auto 100% repeat-x; }
 .frame .left { left: 0; top: -20px; bottom: -20px; width: var(--fs); background: var(--frame-left) left top / 100% auto repeat-y; }
@@ -170,6 +214,8 @@ button[hidden] { display: none; }
 .frame.gust[data-kind='wood'] .top, .frame.gust[data-kind='wood'] .bottom { animation: sway-x 2.6s ease-in-out; }
 .frame.gust[data-kind='wood'] .left, .frame.gust[data-kind='wood'] .right { animation: sway-y 2.6s ease-in-out; }
 .frame.gust[data-kind='ice'] .top, .frame.gust[data-kind='ice'] .bottom { animation: shiver-x 0.16s linear 15; }
+.frame.gust[data-kind='pearl'] .top, .frame.gust[data-kind='pearl'] .bottom { animation: sway-x 2.6s ease-in-out; } /* seaweed in the current */
+.frame.gust[data-kind='pearl'] .left, .frame.gust[data-kind='pearl'] .right { animation: sway-y 2.6s ease-in-out; }
 .frame.gust[data-kind='ice'] .left, .frame.gust[data-kind='ice'] .right { animation: shiver-y 0.16s linear 15; }
 @keyframes sway-x {
   20% { transform: translateX(calc(var(--dir) * 14px)); }
@@ -196,11 +242,55 @@ button[hidden] { display: none; }
   animation-name: tumble;
   animation-timing-function: ease-in-out;
 }
+.frame .cloud { /* sky: a flat puffy cloud (three bumps on a rounded base, outlined like the frame), drifting behind the board */
+  left: 50%; opacity: 0; animation: blow linear forwards;
+  width: calc(var(--size) * 90px); height: calc(var(--size) * 30px);
+  border-radius: 999px; background: #fff; border: 3px solid #23264a;
+  box-shadow: inset 0 -6px 0 #dff1ff;
+}
+.frame .cloud::before, .frame .cloud::after {
+  content: ''; position: absolute; border-radius: 50%; background: #fff; border: 3px solid #23264a; border-bottom-color: transparent;
+}
+.frame .cloud::before { width: 45%; height: 135%; left: 14%; bottom: 25%; }
+.frame .cloud::after { width: 34%; height: 100%; left: 50%; bottom: 35%; }
+.breeze .poof { /* sky: a puff of cloud left where a ring broke */
+  width: var(--size); height: calc(var(--size) * 0.42); translate: -50% -50%;
+  border-radius: 999px; background: #fff; filter: drop-shadow(0 3px 0 #cfe9ff);
+  animation: poof 0.95s ease-out forwards;
+}
+.breeze .poof::before, .breeze .poof::after { content: ''; position: absolute; border-radius: 50%; background: #fff; }
+.breeze .poof::before { width: 48%; aspect-ratio: 1; left: 12%; bottom: 28%; }
+.breeze .poof::after { width: 36%; aspect-ratio: 1; left: 50%; bottom: 36%; }
+@keyframes poof {
+  from { transform: scale(0.3); opacity: 0.95; }
+  55% { opacity: 0.85; }
+  to { transform: scale(1.15) translateY(-14px); opacity: 0; }
+}
+.breeze .sparkle { /* sky: a four-point star flying out of a breaking ring */
+  width: 24px; height: 24px; translate: -50% -50%; opacity: 0;
+  clip-path: polygon(50% 0, 62% 38%, 100% 50%, 62% 62%, 50% 100%, 38% 62%, 0 50%, 38% 38%);
+  animation: sparkle 0.9s ease-out forwards;
+}
+@keyframes sparkle {
+  from { transform: translate(0, 0) scale(0.3) rotate(0deg); opacity: 1; }
+  60% { opacity: 1; }
+  to { transform: translate(var(--dx), var(--dy)) scale(1.1) rotate(120deg); opacity: 0; }
+}
 .breeze .flake {
   width: calc(var(--size) * 1px); height: calc(var(--size) * 1px);
   border-radius: 50%;
   background: #fff;
   box-shadow: 0 0 4px #fff;
+}
+.breeze .bubble { /* reef: rising bubbles (overrides the sideways blow) */
+  top: auto; bottom: 0; width: var(--size); height: var(--size); border-radius: 50%;
+  border: 2px solid rgba(220, 250, 255, 0.8); background: radial-gradient(circle at 35% 35%, rgba(255, 255, 255, 0.7), transparent 45%);
+  animation-name: bubble-up; animation-timing-function: ease-in;
+}
+@keyframes bubble-up {
+  from { transform: translate(-50%, 0); opacity: 0; }
+  10%, 80% { opacity: 1; }
+  to { transform: translate(calc(-50% + var(--sway)), -100vh); opacity: 0; }
 }
 @keyframes blow {
   from { transform: translateX(calc(-50% - var(--dir) * 70vw)); opacity: 0; }

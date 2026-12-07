@@ -14,14 +14,17 @@ import { Score } from './Score';
 import { nextHint } from '../engine/hint';
 import { Sound } from '../audio/Sound';
 import { prewarmFinishes } from '../render/Materials';
-import { UNLOCK_ALL } from '../config';
+import { DEV_HINTS, UNLOCK_ALL } from '../config';
 import { CHAPTER, themeFor, useTheme } from '../render/palette';
+import { angDelta } from '../engine/angles';
 
 const TICK_ANGLE = 0.22; // radians of turning per tick sound
 const TICK_SLIDE = 18;   // world units of rod sliding per tick sound
 const BUZZ_GAP_MS = 250; // a locked ring reports on every drag step; buzz once, not continuously
 const VIEW_MARGIN = 1.2; // room around the board for the HUD and departing rings
 const FRAMED_MARGIN = 1.35; // themes with decorated edges (bushes, ice) take about a tenth of each side
+const HINTS_FROM = 4;    // level index (0-based) from which the hint button shows: level 5
+const SWIPE_PX = 70;     // how far the tutorial hand swipes
 
 export class Game {
   private index = 0;
@@ -37,6 +40,8 @@ export class Game {
   private prepared?: { index: number; engine: Engine; board: BoardView }; // the next level, built hidden ahead of time
   private readonly fx: Effects;
   private readonly score = new Score();
+  private tutorial?: { ring: string; step: 'turn' | 'aim' }; // level 1's walkthrough, while it runs
+  private hintCoach = false; // the one-time hint tutorial is showing
 
   constructor(
     private readonly view: SceneManager,
@@ -46,12 +51,13 @@ export class Game {
     private readonly save: SaveManager,
   ) {
     this.fx = new Effects(view.scene);
+    if (save.hints < DEV_HINTS) save.addHints(DEV_HINTS - save.hints); // dev only: plenty of hints for testing
     view.whileBusy(() => this.fx.busy || !!this.board?.busy); // otherwise the scene draws only after a change
     const e = () => this.engine;
     new RotationController(view.canvas, view,
       () => [...e().state.present].flatMap((id) => e().rings.get(id) ?? []),
       {
-        grab: (id) => { this.board?.highlight(id, true); this.view.invalidate(); this.sound.play('grab'); },
+        grab: (id) => { this.board?.highlight(id, true); this.view.invalidate(); this.sound.play('grab'); this.tutorialGrab(id); },
         rotate: (id, delta) => this.apply(id, e().rotateBy(id, delta), Math.abs(delta) / TICK_ANGLE),
         slide: (id, delta) => this.apply(id, e().slideBy(id, delta), Math.abs(delta) / TICK_SLIDE),
         release: (id) => { this.board?.highlight(id, false); this.view.invalidate(); },
@@ -67,6 +73,7 @@ export class Game {
     hud.onHome = () => this.showMenu();
     hud.onSettings = () => hud.showSettings(save.settings);
     hud.onHint = () => this.hint();
+    hud.onCoachTap = () => { if (this.hintCoach) this.endHintCoach(); };
     hud.onWatchAd = async () => {
       platform.gameplayStop(); // portals pause the game and its sound around an ad
       this.sound.pause();
@@ -104,6 +111,8 @@ export class Game {
   /** The title screen. Play continues at the first unfinished level. */
   showMenu() {
     if (this.board) this.platform.gameplayStop();
+    this.hud.coach(null);
+    this.sound.setMood('menu');
     this.hud.setTheme(themeFor(this.resumeIndex())); // menu colours follow the chapter the player is in
     this.sound.setTheme(themeFor(this.resumeIndex()).finish);
     const done = this.levels.filter((boards) => this.save.isCompleted(boards[0].id)).length;
@@ -140,7 +149,7 @@ export class Game {
     const level = (this.level = boards[0]); // every player gets the same board (experiment G6); other variants kept for later
     const theme = themeFor(index);
     useTheme(theme); // before the board is built: its materials read the palette
-    this.hud.setTheme(theme);
+    this.hud.setTheme(theme, (index % CHAPTER) / (CHAPTER - 1)); // chapter 1's sky runs from morning to sunset
     this.sound.setTheme(theme.finish);
     if (!sameBoard && index % CHAPTER === 0 && !this.save.isCompleted(boards[0].id)) { // first visit to a chapter
       this.hud.showChapter(index / CHAPTER + 1, theme);
@@ -161,6 +170,9 @@ export class Game {
     this.hud.setHints(this.save.hints);
     this.hud.hideComplete();
     this.fitView(level, theme.frame ? FRAMED_MARGIN : VIEW_MARGIN);
+    this.sound.setMood('play');
+    this.hud.showHintButton(index >= HINTS_FROM);
+    this.coachLevel(index, level);
     const run = this.run;
     this.view.scene.executeWhenReady(() => {
       if (run !== this.run) return;
@@ -191,14 +203,22 @@ export class Game {
     }
     if (!departed.length) return;
     this.buzz(40);
+    if (this.tutorial) { this.tutorial = undefined; this.hud.coach(null); } // freed: the walkthrough is done
+    const total = this.level.rings.length + (this.level.bars?.length ?? 0);
+    this.sound.setProgress(1 - this.engine.state.present.size / total); // the music opens up as the board empties
 
     this.hud.setScore(this.score.addMove(departed.length));
     const run = this.run;
-    await Promise.all(departed.map((d, k) => this.board!.depart(d, () => this.sound.shatter(k + 1)))); // cascades climb in pitch
+    await Promise.all(departed.map((d, k) => this.board!.depart(d, (at) => { // cascades climb in pitch
+      this.sound.shatter(k + 1);
+      if (at) this.poof(at.x, at.y, at.r);
+    })));
     if (run === this.run && this.engine.isComplete()) {
       await Promise.all(this.engine.presentBars().map((b) => this.board!.depart(b, () => this.sound.shatter()))); // leftover bars shatter too
       if (run !== this.run) return;
       this.platform.gameplayStop();
+      if (this.hintCoach) this.endHintCoach(); // solved without it: do not show it again
+      this.sound.setMood('win');
       const best = this.save.best(this.level.id);
       const hints = this.save.complete(this.level.id, this.score.total);
       this.hud.setHints(this.save.hints);
@@ -221,6 +241,7 @@ export class Game {
   /** Show the next useful move; costs a hint only when one is found. Out of hints: offer an ad. */
   private hint() {
     if (!this.board || this.engine.isComplete()) return;
+    if (this.hintCoach) this.endHintCoach();
     if (this.save.hints < 1) return this.hud.showAdOffer();
     const move = nextHint(this.engine, this.level.meta?.solution ?? []);
     if (!move) return this.hud.toast('No hint from here. Try restarting!');
@@ -229,6 +250,48 @@ export class Game {
     this.board.hint(move);
     this.sound.play('hint');
     this.hud.toast('bar' in move ? 'Slide the glowing rod' : 'Turn the glowing ring until its gap reaches the circle');
+  }
+
+  /**
+   * Tutorials. Level 1 walks the player through the first turn: a hand swipes on the ring to turn
+   * and the hint marker shows where its gap must go. The first level with hints (level 5) points
+   * at the bulb once (until the player uses it, taps the bubble, or solves the level).
+   */
+  private coachLevel(index: number, level: LevelDef) {
+    this.tutorial = undefined;
+    this.hintCoach = false;
+    this.hud.coach(null);
+    const first = level.meta?.solution?.[0];
+    if (index === 0 && first && 'ring' in first) {
+      this.tutorial = { ring: first.ring, step: 'turn' };
+      this.board!.hint(first, true);
+      const def = this.engine.rings.get(first.ring)!, a = this.engine.state.gapAngle[first.ring] + Math.PI / 2; // a quarter turn from the gap: on the tube, clear of the target marker
+      const turn = Math.sign(angDelta(this.engine.state.gapAngle[first.ring], first.gapAngle)) || 1;
+      // shortcut: the hand is placed once; after a window resize it points beside the ring until the player grabs it
+      const [x, y] = this.view.toScreen(def.cx + def.r * Math.cos(a), def.cy + def.r * Math.sin(a));
+      this.hud.coach('Drag the glowing ring to turn it', { hand: { x, y, dx: -turn * Math.sin(a) * SWIPE_PX, dy: -turn * Math.cos(a) * SWIPE_PX } }); // along the tube (screen y is down)
+    } else if (index >= HINTS_FROM && !this.save.hasSeen('hints')) {
+      this.hintCoach = true;
+      this.hud.coach('Stuck? Tap the bulb for a hint. Finishing levels earns more!', { toHint: true });
+    }
+  }
+
+  /** A ring broke at world (x, y) with radius r: hand the HUD its spot on screen for the sky's cloud poof. */
+  private poof(x: number, y: number, r: number) {
+    const [sx, sy] = this.view.toScreen(x, y), [ex] = this.view.toScreen(x + r, y);
+    this.hud.poof(sx, sy, Math.abs(ex - sx));
+  }
+
+  private tutorialGrab(id: string) {
+    if (this.tutorial?.step !== 'turn' || id !== this.tutorial.ring) return;
+    this.tutorial.step = 'aim';
+    this.hud.coach('Turn it until its gap reaches the glowing circle. Then it is free!');
+  }
+
+  private endHintCoach() {
+    this.hintCoach = false;
+    this.save.markSeen('hints');
+    this.hud.coach(null);
   }
 
   /** A short vibration on phones, if the player allows it; at most one every BUZZ_GAP_MS. */

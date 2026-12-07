@@ -37,6 +37,9 @@ const PIECE_D = R + TUBE + ROD_WIDTH + 8;
 const CAGE_W = 102;           // a cage's arms run this far to each side of the ring (outside its tube)
 const CAGE_ARM = 150;         // and this far back, past the ring's centre
 const BEND_ARM = 120;         // an L-bar's arm turns in this far
+const BOLT_GAP = 26;          // a bolt stands this far past the end of the track it blocks (drawn bodies just clear)
+const BOLT_IN = 60, BOLT_OUT = 90; // a bolt runs this far inward and outward of the bar line
+const KEEPER_HALF = 70;       // a keeper runs this far to each side of the bolt it blocks
 const PALETTE_KEYS = ['c1', 'c2', 'c3', 'c4', 'c5'];
 const HEX: [number, number][] = [[1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1]]; // axial neighbours
 
@@ -47,9 +50,14 @@ interface RingSpec { x: number; y: number; r?: number; closed?: boolean; color?:
  * edge: a straight bar along that side (any ring lined up along it is hooked too);
  * bend: an edge bar whose far end turns in (an L), so it may only slide out one way;
  * cage: a U around the ring, open toward the board, slid off outward.
- * `a`, `b`: how far the bar runs to either side (edge, bend).
+ * Chapter 4 (R11, bars are solid to each other; sliding-block patterns from reference levels 31-50):
+ * latch: a bend whose free end is blocked by a bolt (a short bar across its track, slid out radially),
+ *   so either the ring turns its gap to let the L's arm through, or the bolt comes out first;
+ * lock: a latch whose bolt is itself blocked outward by a keeper bar (keeper, bolt, L, ring: a chain);
+ * vise: an edge bar with a bolt across each end of its track.
+ * `a`, `b`: how far the bar runs to either side (edge, bend, and the bars of latch, lock, vise).
  */
-type PieceKind = 'edge' | 'bend' | 'cage';
+type PieceKind = 'edge' | 'bend' | 'cage' | 'latch' | 'lock' | 'vise';
 interface Piece { kind: PieceKind; ring: number; dir: number; a: number; b: number; }
 export interface Spec { title: string; rings: RingSpec[]; pins: [owner: number, held: number][]; rods?: [number, number][]; pieces?: Piece[]; }
 interface Board { rings: RingSpec[]; edges: [number, number][]; } // positions + pairs that may share a pin
@@ -119,6 +127,20 @@ const TEMPLATES = {
       b.rings[1 + 2 * h].color = k % 2 ? 'c3' : 'c4';
       b.rings[2 + 2 * h].color = 'c2';
     });
+    return b;
+  },
+
+  /**
+   * A fixed picture: a fish swimming right (10 rings; n ignored). A round body (centre and six
+   * around it), a tail ring behind it and two fins; the closed ring nearest the nose is its eye.
+   */
+  fish(_n: number, _rand: () => number) {
+    const b = hexBoard([[0, 0], [1, 0], [0, 1], [-1, 1], [-1, 0], [0, -1], [1, -1], [-2, 0], [-3, 1], [-2, -1]]);
+    // yellow body with orange stripes across it, a blue tail and fins, a teal eye
+    const colors = ['c1', 'c4', 'c5', 'c1', 'c5', 'c5', 'c1', 'c5', 'c2', 'c2'];
+    b.rings.forEach((r, i) => (r.color = colors[i]));
+    b.rings[1].closed = true; // the eye, at the front of the body
+    b.edges = b.edges.filter(([i, j]) => !((i === 8 && j === 9) || (i === 9 && j === 8))); // the two fins never share a pin
     return b;
   },
 
@@ -199,7 +221,7 @@ export function randomSpec(shape: Shape, n: number, closed: number, extra: numbe
   for (const e of edges) if (!chosen.includes(e) && rand() < extra) chosen.push(e);
 
   // Closed rings only own pins, so two closed rings may not share a pin.
-  const closedSet = new Set<number>();
+  const closedSet = new Set<number>(rings.flatMap((r, i) => (r.closed ? [i] : []))); // a picture's own closed rings (an eye) first
   for (const i of shuffle([...rings.keys()], rand)) {
     if (closedSet.size >= closed) break;
     if (!chosen.some(([a, b]) => (a === i && closedSet.has(b)) || (b === i && closedSet.has(a)))) closedSet.add(i);
@@ -230,7 +252,8 @@ export function randomSpec(shape: Shape, n: number, closed: number, extra: numbe
     if (i === undefined) return null;
     const step = Math.PI / 6;
     const dir = (Math.round(Math.atan2(rings[i].y - my, rings[i].x - mx) / step) + Math.floor(rand() * 3) - 1) * step;
-    pieces.push({ kind, ring: i, dir, a: 70 + rand() * 60, b: kind === 'bend' ? 100 + rand() * 30 : 70 + rand() * 60 });
+    const bent = kind === 'bend' || kind === 'latch' || kind === 'lock';
+    pieces.push({ kind, ring: i, dir, a: 70 + rand() * 60, b: bent ? 100 + rand() * 30 : 70 + rand() * 60 });
   }
   return { title, rings: rings.map((r, i) => ({ ...r, closed: closedSet.has(i) })), pins, rods: rodPairs, pieces };
 }
@@ -276,20 +299,31 @@ export function build(spec: Spec, id: string, rand = rng(1)): LevelDef {
   }
 
   // Pieces: each a bar (points in the ring's frame: along u = outward, t = sideways) plus the rings hooked onto it.
-  const pieceBars = (spec.pieces ?? []).map((pc) => {
+  const pieceBars = (spec.pieces ?? []).flatMap((pc) => {
     const c = specs[pc.ring], ux = Math.cos(pc.dir), uy = Math.sin(pc.dir), tx = -uy, ty = ux;
     const at = (pu: number, pt: number): [number, number] => [round(c.x + pu * ux + pt * tx), round(c.y + pu * uy + pt * ty)];
     const D = PIECE_D;
     if (pc.kind === 'cage') {
-      return { points: [at(D - CAGE_ARM, -CAGE_W), at(D, -CAGE_W), at(D, CAGE_W), at(D - CAGE_ARM, CAGE_W)], axis: pc.dir,
-        clamps: [at(D - CAGE_ARM / 2, -CAGE_W), at(D - CAGE_ARM / 2, CAGE_W)], hooks: [pc.ring], dir: pc.dir };
+      return [{ points: [at(D - CAGE_ARM, -CAGE_W), at(D, -CAGE_W), at(D, CAGE_W), at(D - CAGE_ARM, CAGE_W)], axis: pc.dir,
+        clamps: [at(D - CAGE_ARM / 2, -CAGE_W), at(D - CAGE_ARM / 2, CAGE_W)], hooks: [pc.ring], dir: pc.dir }];
     }
     const hooks = specs.flatMap((r, j) => { // rings whose side lines up with this bar
       const du = (r.x - c.x) * ux + (r.y - c.y) * uy, dt = (r.x - c.x) * tx + (r.y - c.y) * ty;
       return Math.abs(du) < 4 && dt > -pc.a + 30 && dt < pc.b - 30 && !big(j) ? [j] : [];
     });
-    const points = [at(D, -pc.a), at(D, pc.b), ...(pc.kind === 'bend' ? [at(D - BEND_ARM, pc.b)] : [])];
-    return { points, axis: pc.dir + Math.PI / 2, clamps: [at(D, (pc.b - pc.a) / 2)], hooks, dir: pc.dir };
+    const bent = pc.kind === 'bend' || pc.kind === 'latch' || pc.kind === 'lock';
+    const points = [at(D, -pc.a), at(D, pc.b), ...(bent ? [at(D - BEND_ARM, pc.b)] : [])];
+    const main = { points, axis: pc.dir + Math.PI / 2, clamps: [at(D, (pc.b - pc.a) / 2)], hooks, dir: pc.dir };
+    // Bolts across the track's end(s): radial bars, slid in or out along the piece's direction.
+    const bolt = (t: number) => ({ points: [at(D - BOLT_IN, t), at(D + BOLT_OUT, t)], axis: pc.dir, clamps: [at(D + (BOLT_OUT - BOLT_IN) / 2, t)], hooks: [] as number[], dir: pc.dir });
+    const tb = pc.b + BOLT_GAP;
+    if (pc.kind === 'latch') return [main, bolt(tb)];
+    if (pc.kind === 'vise') return [main, bolt(tb), bolt(-pc.a - BOLT_GAP)];
+    if (pc.kind === 'lock') { // and a keeper across the bolt's way out
+      const ku = D + BOLT_OUT + BOLT_GAP;
+      return [main, bolt(tb), { points: [at(ku, tb - KEEPER_HALF), at(ku, tb + KEEPER_HALF)], axis: pc.dir + Math.PI / 2, clamps: [at(ku, tb)], hooks: [] as number[], dir: pc.dir }];
+    }
+    return [main];
   });
   const hookDirs = (i: number) => pieceBars.flatMap((pb) => (pb.hooks.includes(i) ? [pb.dir] : []));
 
@@ -363,7 +397,9 @@ export function rate(level: LevelDef): Rated | null {
     return e.state.present.size === before;
   }).length;
   const difficulty = round(solution.length + 0.7 * setup + 0.5 * locked + 0.5 * Math.log2(explored + 1));
-  level.meta = { difficulty: +difficulty.toFixed(1), solution: solution.map((m) => ('bar' in m ? { bar: m.bar, offset: round(m.offset) } : { ring: m.ring, gapAngle: round(m.gapAngle) })) };
+  level.meta = { difficulty: +difficulty.toFixed(1), solution: solution.map((m) => ('bar' in m ? { bar: m.bar, offset: round(m.offset) }
+    : { ring: m.ring, gapAngle: round(m.gapAngle), ...(m.turn !== undefined && { turn: round(m.turn) }) })) };
+  if (!playAll(new Engine(level), level.meta.solution!)) return null; // rounding the stored angles must not break it
   return { level, moves: solution.length, setup, cascade, explored, locked, difficulty };
 }
 
@@ -383,44 +419,60 @@ const TUTORIAL: Spec[] = [
  * A `Goal` filters candidates: at least `setup` planning moves (moves that free nothing yet), a chain
  * reaction of at least `cascade` rings in one move, and difficulty inside `diff`.
  */
-interface Goal { setup?: number; cascade?: number; moves?: number; diff?: [number, number]; pieces?: PieceKind[]; allBars?: boolean; pool?: number; }
+interface Goal { setup?: number; cascade?: number; moves?: number; diff?: [number, number]; pieces?: PieceKind[]; allBars?: boolean; barsUsed?: number; pool?: number; }
 const meets = (r: Rated, g: Goal) => r.setup >= (g.setup ?? 0) && r.cascade >= (g.cascade ?? 0) && r.moves >= (g.moves ?? 0)
   && (!g.diff || (r.difficulty >= g.diff[0] && r.difficulty <= g.diff[1]))
-  && (!g.allBars || (r.level.bars ?? []).every((b) => r.level.meta?.solution?.some((m) => 'bar' in m && m.bar === b.id))); // every bar has a job
+  && (!g.allBars || (r.level.bars ?? []).every((b) => r.level.meta?.solution?.some((m) => 'bar' in m && m.bar === b.id))) // every bar has a job
+  && new Set(r.level.meta?.solution?.flatMap((m) => ('bar' in m ? [m.bar] : []))).size >= (g.barsUsed ?? 0); // vise, lock: one way out leaves a bolt idle, so count the bars slid instead
 type Kind = 'breather' | 'normal' | 'peak';
 const PICK: Record<Kind, number> = { breather: 0.25, normal: 0.55, peak: 0.85 };
 const SLOTS: [title: string, n: number, shape: Shape, closed: number, kind: Kind, rods: number, goal?: Goal][] = [
   ['Two Hands', 4, 'cluster', 0, 'normal', 0, { moves: 3, diff: [4.5, 6] }],                     // 3: a ring held twice
   ['Solid Ring', 5, 'cluster', 1, 'normal', 0, { moves: 3, diff: [6, 7.5] }],                    // 4: a closed ring holding others
-  ['Think Ahead', 6, 'cluster', 0, 'normal', 0, { setup: 1, diff: [7.5, 9.5] }],                   // 5: first real puzzle, plan a move ahead
-  ['Chain Reaction', 6, 'flower', 0, 'breather', 0, { cascade: 3, diff: [6, 8.5] }],             // 6: breather, one move frees three or more
+  ['Think Ahead', 7, 'cluster', 0, 'normal', 0, { setup: 1, diff: [9, 11] }],                   // 5: first real puzzle, plan a move ahead
+  ['Chain Reaction', 6, 'flower', 0, 'breather', 0, { cascade: 3, diff: [7, 9] }],             // 6: breather, one move frees three or more
   ['Hub', 7, 'symmetric', 1, 'normal', 0, { setup: 2, diff: [9.5, 11.5] }],                      // 7: symmetric board round a closed hub
-  ['First Rod', 5, 'block', 0, 'breather', 1, { diff: [8, 10] }],                                // 8: stop rods debut on a small board
-  ['End Caps', 8, 'cluster', 2, 'normal', 1, { setup: 1, diff: [11, 13] }],                      // 9: closed end caps plus a rod
+  ['First Rod', 5, 'block', 0, 'breather', 1, { setup: 1, diff: [9, 11] }],                                // 8: stop rods debut on a small board
+  ['End Caps', 9, 'cluster', 2, 'normal', 0, { setup: 1, diff: [13.5, 15.5] }],                   // 9: two closed end caps; traits matched to a hard reference level (9 rings, 2 closed, no rod, ~14.6)
   ['Sunflower', 10, 'sunflower', 1, 'peak', 0, { setup: 1, cascade: 3, diff: [13, 15.5] }],     // 10: chapter finale, a picture board, ends in a cascade
   // 11-15: chapter 2 opens a step above levels 6-10 and climbs to a peak (2026-11-30, after the hook redesign)
-  ['Keystone', 8, 'flower', 1, 'normal', 0, { setup: 1, diff: [11.5, 13] }],
-  ['Orbit', 6, 'block', 0, 'normal', 1, { setup: 1, diff: [12, 13.5] }],
+  ['Keystone', 8, 'flower', 1, 'normal', 0, { setup: 2, diff: [12.5, 14.5] }],
+  ['Orbit', 8, 'cluster', 1, 'normal', 1, { setup: 1, diff: [13.5, 15.5] }], // compact: symmetric drew a wide strip with tiny rings
   ['Weave', 8, 'flower', 1, 'normal', 0, { setup: 2, diff: [13, 14.5] }], // compact: a wide symmetric strip drew the rings too small
-  ['Clockwork', 9, 'cluster', 1, 'peak', 2, { setup: 2, diff: [16, 18] }],
-  ['Hinge', 7, 'nest', 0, 'breather', 0, { diff: [10, 12] }],               // the big-ring set piece debuts as a breather
-  ['Ripple', 8, 'block', 1, 'normal', 1],
-  ['Compass', 9, 'symmetric', 1, 'normal', 1],
+  ['Clockwork', 9, 'cluster', 1, 'peak', 2, { setup: 3, diff: [17.5, 20] }],
+  ['Hinge', 7, 'nest', 0, 'breather', 0, { setup: 1, diff: [11.5, 13.5] }],               // the big-ring set piece debuts as a breather
+  ['Ripple', 8, 'block', 1, 'normal', 1, { setup: 2, diff: [16.5, 18.5] }],
+  ['Compass', 9, 'symmetric', 1, 'normal', 1, { setup: 2, diff: [15.5, 18.5] }],
   ['Lattice', 7, 'chain', 1, 'breather', 0],
-  ['Spindle', 9, 'flower', 2, 'normal', 1],
+  ['Spindle', 10, 'cluster', 2, 'normal', 1, { setup: 2, diff: [17.5, 19.5] }],
   ['Anchor', 10, 'cluster', 2, 'peak', 2],
+  // 2026-12-06: levels 6-28 that R10 (free shackles are solid) made unsolvable were remade one step harder.
   // 21-30: the bar chapter (Frosty Peaks, 2026-11-30). One bar idea per level at first (hooks on an edge bar,
   // L-bars, cages), then mixes; a pure-ring peak at 26, a bar peak at 29, a snowflake picture finale at 30.
   ['Cascade', 8, 'nest', 0, 'breather', 0, { pieces: ['edge'], allBars: true, diff: [13, 15.5], pool: 12 }],
-  ['Meridian', 9, 'block', 1, 'normal', 0, { pieces: ['bend', 'edge'], allBars: true, setup: 1, diff: [16, 18.5], pool: 12 }],
-  ['Gearbox', 10, 'cluster', 1, 'normal', 0, { pieces: ['cage', 'edge'], allBars: true, setup: 1, diff: [17, 19.5], pool: 12 }],
-  ['Chain Mail', 8, 'cluster', 1, 'breather', 0, { pieces: ['cage', 'edge'], allBars: true, diff: [14, 16.5], pool: 12 }],
+  ['Meridian', 9, 'block', 1, 'normal', 0, { pieces: ['bend', 'edge'], allBars: true, setup: 2, diff: [17.5, 20], pool: 12 }],
+  ['Gearbox', 10, 'cluster', 1, 'normal', 0, { pieces: ['cage', 'edge'], allBars: true, setup: 2, diff: [18.5, 21], pool: 12 }],
+  ['Chain Mail', 8, 'cluster', 1, 'breather', 0, { pieces: ['cage', 'edge'], allBars: true, setup: 1, diff: [15, 17.5], pool: 12 }],
   ['Pendulum', 10, 'flower', 2, 'normal', 1, { pieces: ['bend', 'cage'], allBars: true, setup: 1, diff: [18, 20.5], pool: 12 }],
-  ['Labyrinth', 12, 'cluster', 2, 'peak', 0, { setup: 2, diff: [20, 23], pool: 12 }],                  // pure-ring peak (compact: a long chain drew the rings too small)
-  ['Constellation', 9, 'nest', 2, 'breather', 0, { pieces: ['edge', 'cage'], allBars: true, diff: [15, 17.5], pool: 12 }],
-  ['Knot Garden', 10, 'cluster', 2, 'normal', 0, { pieces: ['cage', 'edge'], allBars: true, setup: 1, diff: [19, 23], pool: 12 }],
+  ['Labyrinth', 13, 'cluster', 2, 'peak', 0, { setup: 3, diff: [22, 26], pool: 12 }],                  // pure-ring peak (compact: a long chain drew the rings too small)
+  ['Constellation', 9, 'nest', 2, 'breather', 0, { pieces: ['edge', 'cage'], allBars: true, setup: 1, diff: [16, 18.5], pool: 12 }],
+  ['Knot Garden', 10, 'cluster', 2, 'normal', 0, { pieces: ['cage', 'edge'], allBars: true, setup: 2, diff: [20.5, 24], pool: 12 }],
   ['Grand Orrery', 11, 'cluster', 2, 'peak', 0, { pieces: ['cage', 'bend', 'edge'], allBars: true, setup: 1, diff: [20, 26], pool: 12 }], // bar peak
   ['Snowflake', 13, 'snowflake', 1, 'peak', 0, { pieces: ['cage', 'edge'], allBars: true, setup: 1, diff: [21, 29], pool: 12 }], // picture finale
+  // 31-40: Coral Reef (2026-12-06). Bars are solid to each other (R11): latches (an L blocked by a bolt), locks
+  // (bolt plus keeper: a chain of slides), vises (bolts at both ends). Goals from reference levels 31-40 (10-16
+  // rings, many bars, 2-4 setup moves), capped near 13 rings so boards stay readable on phones. A latch debut,
+  // a climb, a pure-ring peak at 36, a bar peak at 39, and a fish picture finale at 40.
+  ['Tide Lock', 9, 'cluster', 1, 'breather', 0, { pieces: ['latch'], allBars: true, setup: 2, diff: [19, 23], pool: 12 }],          // latch debut
+  ['Reef Gate', 10, 'cluster', 1, 'normal', 0, { pieces: ['latch', 'edge'], allBars: true, setup: 2, diff: [22, 25], pool: 12 }],
+  ['Kelp Maze', 10, 'cluster', 1, 'normal', 0, { pieces: ['vise', 'cage'], barsUsed: 3, setup: 2, diff: [21, 26.5], pool: 12 }],  // vise debut (a grid layout put the bolts inside neighbouring rings)
+  ['Clam Shell', 10, 'cluster', 2, 'normal', 0, { pieces: ['lock'], barsUsed: 2, setup: 2, diff: [22, 28], pool: 12 }],           // lock debut
+  ['Current', 10, 'flower', 1, 'breather', 0, { pieces: ['latch', 'cage'], allBars: true, setup: 2, diff: [20, 24.5], pool: 12 }],
+  ['Coral Crown', 13, 'cluster', 2, 'peak', 0, { setup: 3, diff: [24, 33], pool: 12 }],                                             // pure-ring peak
+  ['Riptide', 10, 'cluster', 1, 'normal', 0, { pieces: ['lock', 'edge'], barsUsed: 2, setup: 2, diff: [23, 29], pool: 12 }],                    // eased: 11 rings + 3 pieces stalled
+  ['Sunken Gears', 10, 'flower', 1, 'breather', 0, { pieces: ['vise', 'latch'], barsUsed: 3, setup: 2, diff: [21, 27], pool: 12 }],
+  ['Leviathan', 11, 'cluster', 1, 'peak', 0, { pieces: ['lock', 'latch'], barsUsed: 3, setup: 2, diff: [25, 34], pool: 12 }],         // bar peak (eased)
+  ['Pearl Fish', 10, 'fish', 1, 'peak', 0, { pieces: ['lock', 'edge'], barsUsed: 2, setup: 2, diff: [24, 32], pool: 12 }],         // picture finale (eased like 37)
 ];
 const VARIANTS = 2;  // boards per generated level
 const POOL = 24;     // candidates rated per slot
@@ -446,6 +498,8 @@ export function buildSet(only?: Set<number>, onLevel: (num: number, boards: Rate
     for (let seed = 1; pool.length < (goal.pool ?? POOL) && seed < 4000; seed++) {
       // shortcut: a time cap makes a slow level's pick depend on machine speed; raise LEVEL_TIME_MS for a full pool
       if (pool.length >= 2 * VARIANTS && Date.now() - t0 > LEVEL_TIME_MS) break;
+      if (pool.length >= VARIANTS && Date.now() - t0 > 2.5 * LEVEL_TIME_MS) break; // a rare goal: settle for the boards found
+      if (seed % 25 === 0) console.error(`  level ${num}: ${seed} tried, ${pool.length} meet the goal, ${((Date.now() - t0) / 60_000).toFixed(1)} min`); // progress
       const rand = rng(num * 10_000 + seed);
       const spec = randomSpec(shape, n, closed, extra, rods, rand, title, goal.pieces);
       const rated = spec && rate(build(spec, `o-${String(num).padStart(3, '0')}`, rand));

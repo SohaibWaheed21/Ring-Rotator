@@ -1,68 +1,26 @@
-// Sound: every effect and the music are synthesized with the Web Audio API (gameplan M8). There
-// are no audio files: nothing to download and nothing to license, and each theme can sound
-// different for free. Effects follow the theme's finish (plastic pops, wooden knocks, icy
-// tinkles); music is a soft generated loop per theme. The audio context is created in idle time
-// after load (creating one can take ~0.4 s on a slow laptop, too long to do on the first tap), starts
-// on the first tap (browsers block sound before one), and is suspended while the tab is hidden or an ad plays.
+// Sound: effects are synthesized with the Web Audio API (gameplan M8): plastic pops, wooden knocks,
+// icy tinkles, pearly clinks per theme finish. Music is one licensed track (src/audio/music.mp3, a 96 kbps copy of
+// Music/), looped gaplessly from a decoded buffer and shaped to the flow of play: muffled behind the
+// menu and the level-complete screen, opening up as the board empties, ducked under jingles, and
+// toned per chapter (bright, warm, airy). The audio context is created in idle time after load
+// (creating one can take ~0.4 s on a slow laptop, too long to do on the first tap), starts on the
+// first tap (browsers block sound before one), and is suspended while the tab is hidden or an ad plays.
 import type { Theme } from '../render/palette';
+import musicUrl from './music.mp3';
 
 type Finish = Theme['finish'];
 export type Sfx = 'tick' | 'grab' | 'locked' | 'click' | 'hint' | 'chapter' | 'complete';
 
 const SFX_VOLUME = 0.6;
-const MUSIC_VOLUME = 0.5;
-const LOOKAHEAD = 0.6; // seconds of music scheduled ahead
+const MUSIC_VOLUME = 0.4; // a mastered track: under the effects, not over them
 
-/**
- * A song per theme: a calm chill-pop loop built to hold attention without getting in the way.
- * A repeating hook (rhythm + melodic contour, snapped to the current chord so it always fits),
- * a warm chord progression, bass, a sparkly arpeggio and a soft beat. Layers enter one by one,
- * the melody switches between two sections, and every 16th bar drops to a breakdown before the
- * beat returns: small cycles of anticipation and payoff.
- * Chords are semitones above the key's root, one chord per bar.
- */
-interface Song {
-  bpm: number;
-  root: number;            // Hz of the key's root
-  chords: number[][];      // one per bar, looping
-  lead: OscillatorType;
-  leadDecay: number;       // seconds: short pluck to long bell
-  arpDecay: number;
-  hooks: [rhythm: number[], contour: number[]][]; // section A and B: 16th-note steps in a 2-bar phrase, target scale degrees
-}
-const SONGS: Record<Finish, Song> = {
-  plastic: { // Sunny Sky: bright and bouncy, the uplifting I-V-vi-IV
-    bpm: 104, root: 262, lead: 'triangle', leadDecay: 0.32, arpDecay: 0.14,
-    chords: [[0, 4, 7], [7, 11, 14], [9, 12, 16], [5, 9, 12]],
-    hooks: [[[0, 3, 6, 8, 12, 16, 19, 22, 24], [4, 5, 7, 5, 4, 2, 4, 5, 2]], [[0, 2, 4, 8, 10, 16, 20, 24, 28], [7, 9, 7, 5, 4, 5, 4, 2, 0]]],
-  },
-  wood: { // Whispering Woods: warm and woody, vi-IV-I-V, soft marimba lead
-    bpm: 96, root: 247, lead: 'sine', leadDecay: 0.28, arpDecay: 0.12,
-    chords: [[9, 12, 16], [5, 9, 12], [0, 4, 7], [7, 11, 14]],
-    hooks: [[[0, 4, 6, 10, 12, 16, 18, 22], [9, 7, 9, 12, 11, 9, 7, 4]], [[0, 3, 6, 8, 16, 19, 22, 24, 28], [4, 5, 7, 9, 7, 5, 4, 2, 4]]],
-  },
-  ice: { // Frosty Peaks: dreamy and sparkling, major-seventh chords, ringing bells
-    bpm: 88, root: 330, lead: 'sine', leadDecay: 1.1, arpDecay: 0.5,
-    chords: [[0, 4, 7, 11], [9, 12, 16, 19], [5, 9, 12, 16], [7, 11, 14, 17]],
-    hooks: [[[0, 6, 8, 12, 16, 22, 24], [11, 9, 7, 4, 7, 9, 7]], [[0, 4, 8, 12, 16, 20, 24, 28], [14, 12, 11, 9, 11, 12, 14, 16]]],
-  },
-};
-const MAJOR = [0, 2, 4, 5, 7, 9, 11];
-/** Bars at which each layer joins after the music starts (the build-up). */
-const ENTER = { pad: 0, bass: 2, arp: 4, beat: 6, lead: 8 };
-
-/** Scale degree (0 = root, 7 = octave) to semitones. */
-const degree = (d: number) => MAJOR[((d % 7) + 7) % 7] + 12 * Math.floor(d / 7);
-
-/** The chord tone (any octave) closest to `target` semitones: the hook bends to fit each chord. */
-const snap = (target: number, chord: number[]) => {
-  let best = target, bestD = Infinity;
-  for (const c of chord) for (const o of [-24, -12, 0, 12, 24]) {
-    const d = Math.abs(c + o - target);
-    if (d < bestD) [best, bestD] = [c + o, d];
-  }
-  return best;
-};
+/** Where the player is: the music is muffled behind menus, open while playing, ducked for a win. */
+export type Mood = 'menu' | 'play' | 'win';
+const MUFFLED = 1100;        // Hz: low-pass behind the menu and the complete screen, like music in the next room
+const PLAY_FROM = 2600;      // Hz: low-pass when a level starts; opens to OPEN as the board empties
+const OPEN = 20000;
+/** Per chapter, the track's tone (shelf gains in dB): plain and bright, warm wood, airy frost. */
+const TONE: Record<Finish, [low: number, high: number]> = { plastic: [0, 0], wood: [3, -5], ice: [-3, 3], pearl: [5, -10] }; // pearl: under water
 
 export class Sound {
   private ctx?: AudioContext;
@@ -72,8 +30,9 @@ export class Sound {
   private finish: Finish = 'plastic';
   private sfxOn = true;
   private musicOn = true;
-  private nextNote = 0; // audio time of the next scheduled 16th note
-  private step = 0;     // 16th notes since the music started
+  private mood: Mood = 'menu';
+  private progress = 0; // share of the board cleared (0..1) while playing
+  private shape?: { low: BiquadFilterNode; high: BiquadFilterNode; lowpass: BiquadFilterNode; level: GainNode; duck: GainNode };
 
   constructor() {
     document.addEventListener('visibilitychange', () => (document.hidden ? this.pause() : this.resume()));
@@ -98,7 +57,7 @@ export class Sound {
       this.noiseBuf = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
       const d = this.noiseBuf.getChannelData(0);
       for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
-      this.startMusic();
+      void this.startMusic();
     }
   }
 
@@ -111,6 +70,29 @@ export class Sound {
 
   setTheme(finish: Finish) {
     this.finish = finish;
+    this.shapeMusic();
+  }
+
+  /** Follow the game's flow: muffled in menus, opening up while playing, a dip for a win. */
+  setMood(mood: Mood) {
+    this.mood = mood;
+    if (mood === 'play') this.progress = 0;
+    this.shapeMusic();
+  }
+
+  /** While playing: how much of the board is cleared (0..1); the music opens up with it. */
+  setProgress(cleared: number) {
+    this.progress = cleared;
+    this.shapeMusic();
+  }
+
+  /** Dip the music for `seconds` so a jingle comes through, then bring it back. */
+  private duck(seconds: number, to = 0.35) {
+    const d = this.shape?.duck.gain, t = this.ctx?.currentTime ?? 0;
+    if (!d) return;
+    d.cancelScheduledValues(t);
+    d.setTargetAtTime(to, t, 0.04);
+    d.setTargetAtTime(1, t + seconds, 0.5);
   }
 
   pause() {
@@ -133,11 +115,14 @@ export class Sound {
         this.tone(t, 150, 0.16, 'triangle', 0.3, 95);
         return this.noise(t, 0.07, 0.12, 'lowpass', 500);
       case 'hint':
+        this.duck(0.6, 0.6);
         this.tone(t, 1319, 0.25, 'sine', 0.15);
         return this.tone(t + 0.12, 1760, 0.4, 'sine', 0.15);
       case 'chapter':
+        this.duck(1.2);
         return [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(t + i * 0.09, f, 0.5, 'triangle', 0.1));
       case 'complete':
+        this.duck(1.6, 0.25);
         [523, 659, 784].forEach((f, i) => this.tone(t + i * 0.12, f, 0.25, 'triangle', 0.16));
         this.tone(t + 0.36, 1047, 0.8, 'triangle', 0.18);
         return [2093, 2637, 3136].forEach((f, i) => this.tone(t + 0.45 + i * 0.07, f, 0.3, 'sine', 0.05)); // sparkle
@@ -156,17 +141,25 @@ export class Sound {
     } else if (this.finish === 'ice') {
       this.noise(t, 0.18, 0.18, 'highpass', 5000);                         // glassy crash
       for (let i = 0; i < 6; i++) this.tone(t + Math.random() * 0.15, (2200 + Math.random() * 2600) * up, 0.35, 'sine', 0.07); // tinkles
+    } else if (this.finish === 'pearl') {
+      for (let i = 0; i < 3; i++) this.tone(t + i * 0.05, (1500 + i * 520) * up, 0.4, 'sine', 0.09); // pearly clinks
+      this.tone(t + 0.04, 320 * up, 0.25, 'sine', 0.12, 900 * up);                                  // a bubble
     } else {
       this.tone(t, 560 * up, 0.12, 'square', 0.07, 280 * up);              // pop
       this.noise(t, 0.16, 0.2, 'highpass', 2500);                          // crackle
     }
   }
 
-  /** A breeze gust (~2.6 s): soft wind in the forest, a whistling icy gust in the frost. */
-  gust(kind: 'wood' | 'ice') {
+  /** A breeze gust (~2.6 s): a light airy breeze in the sky, soft wind in the forest, a whistling icy gust in the frost, bubbles on the reef. */
+  gust(kind: 'sky' | 'wood' | 'ice' | 'pearl') {
     const c = this.ctx;
     if (!c || !this.sfxOn || c.state !== 'running') return;
     const t = c.currentTime, ice = kind === 'ice';
+    if (kind === 'pearl') { // a stream of soft bubble blips
+      for (let i = 0; i < 7; i++) this.tone(t + 0.15 + i * (0.18 + Math.random() * 0.2), 260 + Math.random() * 260, 0.18, 'sine', 0.05, 700 + Math.random() * 500);
+      return;
+    }
+    if (kind === 'sky') { this.noise(t, 2.6, 0.05, 'bandpass', 800, 1300, 1.1); return; } // lighter and airier than the forest
     this.noise(t, 2.6, ice ? 0.1 : 0.08, 'bandpass', ice ? 1400 : 500, ice ? 2600 : 900, 0.9);
     if (ice) this.tone(t + 0.5, 1500, 1.6, 'sine', 0.025, 1700, 0.6);
   }
@@ -208,55 +201,40 @@ export class Sound {
     src.stop(t + dur + 0.05);
   }
 
-  /** The music loop: schedules 16th notes a little ahead of the audio clock. */
-  private startMusic() {
-    this.nextNote = this.ctx!.currentTime + 0.3;
-    window.setInterval(() => {
-      const c = this.ctx!;
-      if (c.state !== 'running' || !this.musicOn) { this.nextNote = c.currentTime + 0.3; return; }
-      while (this.nextNote < c.currentTime + LOOKAHEAD) {
-        this.playStep(this.nextNote, this.step);
-        this.nextNote += 60 / SONGS[this.finish].bpm / 4;
-        this.step++;
-      }
-    }, 150);
+  /**
+   * Decode the track and loop it from a buffer (an <audio loop> leaves a gap at the seam), through
+   * tone shelves, a low-pass and two gains (mood level, jingle ducking). Fades in on first play.
+   */
+  private async startMusic() {
+    const c = this.ctx!;
+    const low = c.createBiquadFilter(), high = c.createBiquadFilter(), lowpass = c.createBiquadFilter();
+    [low.type, low.frequency.value] = ['lowshelf', 250];
+    [high.type, high.frequency.value] = ['highshelf', 4000];
+    lowpass.type = 'lowpass';
+    const level = this.gain(this.music!, 0), duck = this.gain(level, 1);
+    low.connect(high).connect(lowpass).connect(duck);
+    this.shape = { low, high, lowpass, level, duck };
+    this.shapeMusic();
+    try {
+      const buf = await c.decodeAudioData(await (await fetch(musicUrl)).arrayBuffer());
+      const src = c.createBufferSource();
+      src.buffer = buf;
+      src.loop = true;
+      src.connect(low);
+      src.start();
+    } catch { /* no music (offline, or the browser cannot decode it): effects still play */ }
   }
 
-  /** Everything that sounds on one 16th-note step of the song. */
-  private playStep(t: number, step: number) {
-    const song = SONGS[this.finish], out = this.music!;
-    const bar = Math.floor(step / 16), s16 = step % 16;
-    const chord = song.chords[bar % song.chords.length];
-    const hz = (semi: number) => song.root * 2 ** (semi / 12);
-    const breakdown = bar % 16 === 15;          // a quiet bar before the beat comes back
-    const section = Math.floor(bar / 8) % 2;    // A, then B, then A...
-    const beat16 = 60 / song.bpm / 4;
-
-    if (s16 === 0 && bar >= ENTER.pad) {        // pad: the whole chord, soft and slow
-      for (const n of chord) this.tone(t, hz(n), beat16 * 16, 'sine', 0.035, undefined, 0.35, out);
-    }
-    if (bar >= ENTER.bass && !breakdown && [0, 6, 8, 14].includes(s16)) { // bass: bouncing root, a fifth before the next bar
-      this.tone(t, hz(chord[0] - 24 + (s16 === 14 ? 7 : 0)), beat16 * 3, 'sine', 0.2, undefined, 0.01, out);
-    }
-    if (bar >= ENTER.arp && s16 % 2 === 0) {    // arpeggio: chord tones climbing an octave up
-      const i = (s16 / 2) % (chord.length + 1);
-      this.tone(t, hz(chord[i % chord.length] + 12 + (i === chord.length ? 12 : 0)), song.arpDecay, 'triangle', breakdown ? 0.025 : 0.04, undefined, 0.005, out);
-    }
-    if (bar >= ENTER.beat && !breakdown) {      // soft beat: kick, snap, shaker
-      if (s16 === 0 || s16 === 8 || (section && s16 === 10)) this.tone(t, 110, 0.22, 'sine', 0.3, 42, 0.003, out);
-      if (s16 === 4 || s16 === 12) this.noise(t, 0.07, 0.09, 'bandpass', 1900, 1900, 0.002, out);
-      if (s16 % 2 === 1 || (section && s16 % 4 === 2)) this.noise(t, 0.035, s16 % 4 === 3 ? 0.035 : 0.02, 'highpass', 7500, 7500, 0.002, out);
-    }
-    if (bar >= ENTER.lead) {                    // the hook: a 2-bar phrase, snapped to each bar's chord
-      const [rhythm, contour] = song.hooks[section];
-      const i = rhythm.indexOf(step % 32);
-      if (i >= 0) {
-        const semi = snap(degree(contour[i]) + 12, chord.map((n) => n + 12));
-        const last = i === rhythm.length - 1;
-        this.tone(t, hz(semi), song.leadDecay * (last ? 1.8 : 1), song.lead, 0.11, undefined, 0.01, out);
-        if (song.lead === 'sine') this.tone(t, hz(semi + 12), song.leadDecay * 0.5, 'sine', 0.025, undefined, 0.01, out); // a soft overtone: rounder, bell-like
-      }
-    }
+  /** Set the music's filters and level for the current theme, mood and progress (smoothly). */
+  private shapeMusic() {
+    const m = this.shape, t = this.ctx?.currentTime ?? 0;
+    if (!m) return;
+    const [lowDb, highDb] = TONE[this.finish];
+    m.low.gain.setTargetAtTime(lowDb, t, 0.5);
+    m.high.gain.setTargetAtTime(highDb, t, 0.5);
+    const play = this.mood === 'play';
+    const cutoff = play ? PLAY_FROM * (OPEN / PLAY_FROM) ** this.progress : MUFFLED;
+    m.lowpass.frequency.setTargetAtTime(cutoff, t, play ? 0.6 : 0.25);
+    m.level.gain.setTargetAtTime(play ? 0.8 + 0.2 * this.progress : 0.7, t, 0.6); // the first call fades in from 0
   }
 }
-

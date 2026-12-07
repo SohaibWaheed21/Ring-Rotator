@@ -143,7 +143,7 @@
     }
   ],
   "meta": {
-    "difficulty": 13.7,
+    "difficulty": 11.8,
     "solution": [
       {
         "ring": "a",
@@ -159,7 +159,8 @@
       },
       {
         "ring": "c",
-        "gapAngle": 3.1416
+        "gapAngle": 3.1416,
+        "turn": -3.1416
       },
       {
         "ring": "d",
@@ -168,10 +169,6 @@
       {
         "ring": "a",
         "gapAngle": 4.1888
-      },
-      {
-        "ring": "c",
-        "gapAngle": 5.236
       }
     ]
   }

@@ -5,8 +5,8 @@ import { LEVELS } from '../src/levels/registry';
 import { parseLevel } from '../src/levels/LevelLoader';
 import { HINT_EVERY, SaveManager, START_HINTS } from '../src/storage/SaveManager';
 
-test('registry: 30 levels in order; every board of a level shares its id; generated levels have variants', () => {
-  expect(LEVELS.length).toBe(30);
+test('registry: 40 levels in order; every board of a level shares its id; generated levels have variants', () => {
+  expect(LEVELS.length).toBe(40);
   LEVELS.forEach((boards, i) => {
     for (const b of boards) expect(b.id).toBe(`o-${String(i + 1).padStart(3, '0')}`);
   });

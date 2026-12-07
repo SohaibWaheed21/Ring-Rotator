@@ -225,7 +225,7 @@
     }
   ],
   "meta": {
-    "difficulty": 19.9,
+    "difficulty": 18.9,
     "solution": [
       {
         "ring": "b",
@@ -237,23 +237,12 @@
       },
       {
         "ring": "h",
-        "gapAngle": 5.7596
+        "gapAngle": 3.1416,
+        "turn": -4.1888
       },
       {
         "ring": "b",
         "gapAngle": 3.1416
-      },
-      {
-        "ring": "h",
-        "gapAngle": 3.1416
-      },
-      {
-        "ring": "i",
-        "gapAngle": 2.0944
-      },
-      {
-        "ring": "c",
-        "gapAngle": 2.0944
       },
       {
         "bar": "S1",
@@ -261,6 +250,14 @@
       },
       {
         "ring": "e",
+        "gapAngle": 2.0944
+      },
+      {
+        "ring": "i",
+        "gapAngle": 2.0944
+      },
+      {
+        "ring": "c",
         "gapAngle": 2.0944
       }
     ]

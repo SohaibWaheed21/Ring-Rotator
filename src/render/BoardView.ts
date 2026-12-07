@@ -13,6 +13,7 @@ import { StandardMaterial } from '@babylonjs/core/Materials/standardMaterial';
 import { CreateTorus } from '@babylonjs/core/Meshes/Builders/torusBuilder';
 import { Color3 } from '@babylonjs/core/Maths/math.color';
 import type { Move } from '../engine/types';
+import { exitPath } from './exitPath';
 import { contactAngle, holdRange, pinEnd, type Engine } from '../engine/Engine';
 import { createRingMesh } from './RingMesh';
 import { createPinMesh, type Held } from './PinMesh';
@@ -22,10 +23,9 @@ import { createRingDecor } from './RingDecor';
 import { THEME } from './palette';
 import { SHATTER_TIME, type Effects } from './Effects';
 
-interface RingView { mesh: Mesh; mat: StandardMaterial; shakeAt: number; }
+interface RingView { mesh: Mesh; mat: StandardMaterial; shakeAt: number; popAt?: number; }
 
 const SLIDE_TIME = 0.3;   // seconds a freed ring takes to slide off its pins
-const SLIDE_DIST = 0.45;  // fraction of the ring radius: well clear of the pins (they slip out through the gap)
 const REST_TIME = 0.15;   // seconds it rests, free, before it shatters
 const SHAKE_TIME = 0.35;  // seconds
 const SHAKE_ANGLE = 0.06; // radians
@@ -37,6 +37,9 @@ const BAR_EXIT_TIME = 0.3; // seconds
 const BAR_PAUSE = 0.18;    // seconds it rests out of the clamp before breaking
 
 /** Extra display angle for a ring that started shaking `t` seconds ago (decaying wiggle). */
+const POP_TIME = 0.22;   // seconds a grabbed ring takes to squash and spring back
+const POP_SIZE = 0.07;   // how much it swells at the peak (a fraction of its size)
+const pop = (t: number) => (t >= 0 && t < POP_TIME ? 1 + POP_SIZE * Math.sin((Math.PI * t) / POP_TIME) : 1);
 const wobble = (t: number) => (t < SHAKE_TIME ? SHAKE_ANGLE * Math.sin(t * 45) * (1 - t / SHAKE_TIME) : 0);
 
 export class BoardView {
@@ -46,7 +49,7 @@ export class BoardView {
   private readonly bars = new Map<string, RingView>();      // bars on the board (shakeAt unused)
   private readonly clamps = new Map<string, Mesh>();         // a bar's clamps: never move; break when it leaves
   private readonly observer: Observer<Scene>;
-  private hinted?: { id: string; until: number; marker?: Mesh }; // the piece a hint points at
+  private hinted?: { id: string; until: number; marker?: Mesh; sticky: boolean }; // the piece a hint points at
 
   private hidden: boolean;
 
@@ -60,7 +63,7 @@ export class BoardView {
       const decor = createRingDecor(def, engine.pins.filter((p) => p.owner === def.id).map((p) => p.attach), scene);
       if (decor) {
         decor.parent = mesh; // turns and departs with the ring, disposed with it
-        outline(decor, THEME.finish === 'ice' ? 1.1 : undefined); // thin crystals: a fine line, or the outline swallows them
+        outline(decor, THEME.finish === 'ice' || THEME.finish === 'pearl' ? 1.1 : undefined); // thin crystals, small pearls: a fine line, or the outline swallows them
       }
       mesh.position.set(def.cx, def.cy, 0);
       this.rings.set(def.id, { mesh, mat, shakeAt: -Infinity });
@@ -116,17 +119,21 @@ export class BoardView {
   /** Something on the board is moving by itself (a ring flying off, a shake, a hint pulse). */
   get busy() {
     const now = performance.now() / 1000;
-    return this.departing.size > 0 || !!this.hinted || [...this.rings.values()].some((r) => now - r.shakeAt < SHAKE_TIME + 0.1);
+    return this.departing.size > 0 || !!this.hinted || [...this.rings.values(), ...this.bars.values()].some((r) => now - r.shakeAt < SHAKE_TIME + 0.1 || now - (r.popAt ?? -Infinity) < POP_TIME + 0.05);
   }
 
   highlight(id: string, on: boolean) {
-    if (on && this.hinted?.id === id) this.endHint(); // the player took the hint
+    if (on && this.hinted?.id === id && !this.hinted.sticky) this.endHint(); // the player took the hint
     const r = this.rings.get(id) ?? this.bars.get(id) ?? this.departing.get(id); // a bar sliding out is still let go of
     if (r) setGrabbed(r.mat, on);
+    if (r && on) r.popAt = performance.now() / 1000; // a little springy swell under the finger
   }
 
-  /** Point at a move: the piece pulses and, for a ring, a marker shows where its gap should go. */
-  hint(move: Move) {
+  /**
+   * Point at a move: the piece pulses and, for a ring, a marker shows where its gap should go.
+   * `sticky` (the tutorial): it stays until the piece leaves, also while the player turns it.
+   */
+  hint(move: Move, sticky = false) {
     this.endHint();
     const id = 'bar' in move ? move.bar : move.ring;
     let marker: Mesh | undefined;
@@ -141,7 +148,7 @@ export class BoardView {
       marker.material = mat;
       outline(marker);
     }
-    this.hinted = { id, until: performance.now() / 1000 + HINT_TIME, marker };
+    this.hinted = { id, until: sticky ? Infinity : performance.now() / 1000 + HINT_TIME, marker, sticky };
   }
 
   private endHint() {
@@ -163,9 +170,10 @@ export class BoardView {
 
   /**
    * A freed ring backs away from the pins that held it (they slip out through its gap), rests a
-   * beat, then shatters; `onBreak` fires at that moment (for the sound). Resolves when the effect ends.
+   * beat, then shatters; `onBreak` fires at that moment (for the sound, and with where a ring broke for
+   * screen effects). Resolves when the effect ends.
    */
-  async depart(id: string, onBreak = () => {}) {
+  async depart(id: string, onBreak: (at?: { x: number; y: number; r: number }) => void = () => {}) {
     if (this.hinted?.id === id) this.endHint();
     const bar = this.bars.get(id);
     if (bar) return this.shatterBar(id, bar, onBreak);
@@ -174,17 +182,20 @@ export class BoardView {
     this.rings.delete(id);
     this.departing.set(id, r);
     this.highlight(id, false);
+    r.mesh.scaling.setAll(1); // in case it leaves mid-swell
     const def = this.engine.rings.get(id)!;
     const gap = this.engine.state.gapAngle[id];
     const { x, y } = r.mesh.position;
-    const away = gap + Math.PI, dist = def.r * SLIDE_DIST; // away from the pins sitting in its gap
-    await this.fx.animate(SLIDE_TIME, (k) => {
-      const e = 1 - (1 - k) ** 2; // ease-out: pulled off, then settles
-      r.mesh.position.set(x + Math.cos(away) * dist * e, y + Math.sin(away) * dist * e, 0);
-    });
+    const [ux, uy, dist] = exitPath(def, this.engine);
+    if (dist) {
+      await this.fx.animate(SLIDE_TIME, (k) => {
+        const e = 1 - (1 - k) ** 2; // ease-out: pulled off, then settles
+        r.mesh.position.set(x + ux * dist * e, y + uy * dist * e, 0);
+      });
+    }
     await this.fx.animate(REST_TIME);
     if (r.mesh.isDisposed()) return; // board was restarted mid-animation
-    onBreak();
+    onBreak({ x: r.mesh.position.x, y: r.mesh.position.y, r: def.r });
     this.fx.shatter(def.color, r.mesh.position.x, r.mesh.position.y, def.r, def.tube, gap, def.gapHalf);
     for (const p of this.engine.pins) { // its own shackles (stub and clip are part of it) shatter with it
       const clip = p.owner === id && this.pins.get(p.id)?.getChildMeshes().find((m) => m.name === 'collar');
@@ -258,7 +269,10 @@ export class BoardView {
   private update() {
     if (this.hidden) return;
     const now = performance.now() / 1000;
-    for (const [id, r] of this.rings) r.mesh.rotation.z = this.engine.state.gapAngle[id] + wobble(now - r.shakeAt);
+    for (const [id, r] of this.rings) {
+      r.mesh.rotation.z = this.engine.state.gapAngle[id] + wobble(now - r.shakeAt);
+      r.mesh.scaling.setAll(pop(now - (r.popAt ?? -Infinity)));
+    }
     for (const [id, b] of this.bars) {
       const o = this.engine.state.offset[id], a = this.engine.bars.get(id)!.axis;
       b.mesh.position.set(o * Math.cos(a), o * Math.sin(a), 0);

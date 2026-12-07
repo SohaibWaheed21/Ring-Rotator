@@ -2,7 +2,7 @@
 // easing, used for the departure slide) and shatter shards. No physics engine.
 // Shards use thin instances: one mesh per colour and shape draws every live shard of that kind
 // in a single draw call; each shard is just a matrix in a buffer we rewrite per frame.
-// Shards follow the theme's finish: plastic shards, wooden splinters with leaf bits, ice chunks.
+// Shards follow the theme's finish: plastic shards, wooden splinters with leaf bits, ice chunks, pearl beads.
 import '@babylonjs/core/Meshes/thinInstanceMesh'; // adds thin instance support to Mesh
 import type { Scene } from '@babylonjs/core/scene';
 import type { Mesh } from '@babylonjs/core/Meshes/mesh';
@@ -42,6 +42,10 @@ const PIECES: Record<Theme['finish'], Piece[]> = {
   ice: [
     { key: 'ice', share: 0.55, shape: () => [r(0.6, 1.6), r(0.6, 1.6), r(0.6, 1.6)] }, // clear chunks
     { key: null, share: 0.45, shape: () => [r(0.5, 1.4), r(0.5, 1.4), r(0.5, 1.4)] },  // tinted chunks
+  ],
+  pearl: [
+    { key: null, share: 0.6, shape: () => [r(0.9, 1.5), r(0.9, 1.5), r(0.4, 0.6)] },   // glossy shell plates
+    { key: 'pearl', share: 0.4, shape: () => { const k = r(0.5, 0.9); return [k, k, k]; } }, // round pearl beads
   ],
 };
 const GRAVITY = 700;       // world units / s^2, pulls shards down the screen
@@ -147,7 +151,7 @@ export class Effects {
     if (!set) {
       const shape = (name: string, size: number) => finish === 'wood'
         ? CreateBox(name, { size }, this.scene)
-        : CreatePolyhedron(name, { type: finish === 'ice' ? 1 : 0, size }, this.scene); // octahedron chunks / tetrahedron
+        : CreatePolyhedron(name, { type: finish === 'ice' || finish === 'pearl' ? 1 : 0, size }, this.scene); // octahedron chunks and beads / tetrahedron
       const mesh = shape(`shards-${key}`, 1);
       const hull = shape(`shards-${key}-hull`, 1 + SHARD_HULL);
       const edge = new StandardMaterial(`shards-${key}-edge`, this.scene);
@@ -158,7 +162,7 @@ export class Effects {
       hull.alwaysSelectAsActiveMesh = true;
       const mat = createMaterial(this.scene, color);
       mat.emissiveColor = mat.diffuseColor.scale(finish === 'ice' ? 0.9 : 0.8); // tiny flat shards catch little light; let them glow
-      if (finish === 'ice') mat.specularPower = 90; // glassy glints (no alpha: it blends oddly with the transparent canvas)
+      if (finish === 'ice' || finish === 'pearl') mat.specularPower = 90; // glassy glints (no alpha: it blends oddly with the transparent canvas)
       if (finish === 'wood') mat.specularPower = 16;
       mesh.material = mat;
       mesh.alwaysSelectAsActiveMesh = true; // shards fly anywhere; skip bounding-box culling

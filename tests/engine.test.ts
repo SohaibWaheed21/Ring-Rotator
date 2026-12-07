@@ -138,3 +138,44 @@ describe('properties (seeded random play)', () => {
     expect(snapshot(again)).toEqual(snapshot(e));
   });
 });
+
+describe('R10: a free shackle is solid', () => {
+  // A holds B with a pin pointing right. Once B has gone, A's shackle stays on A (free). C sits above A.
+  // D (lower right) holds A and E (top) holds C, so both stay on the board.
+  const at = (deg: number, d = 230): [number, number] => [d * Math.cos((deg * Math.PI) / 180), d * Math.sin((deg * Math.PI) / 180)];
+  const A = ring('A', 0, 0, Math.PI), B = ring('B', 230, 0, 0), D = ring('D', ...at(330), Math.PI / 2), E = ring('E', 0, 460, Math.PI / 2);
+  const level = (cGap: number): LevelDef => {
+    const C = ring('C', 0, 230, cGap);
+    return { schema: 1, id: 'r9', rings: [A, B, C, D, E], pins: [pinToward('ab', A, B), pinToward('da', D, A), pinToward('ec', E, C)] };
+  };
+  const freed = (cGap: number) => {
+    const e = new Engine(level(cGap));
+    expect(turn(e, 'B', Math.PI, 1)).toEqual(['B']); // B's gap onto the pin: B leaves, A keeps its shackle
+    return e;
+  };
+
+  test("turning A swings its free shackle into C's tube: A stops (locked)", () => {
+    const e = freed(0); // C's gap faces right, away from A
+    const start = e.state.gapAngle.A;
+    let locked = false;
+    for (let i = 0; i < 200 && !locked; i++) locked = e.rotateBy('A', 0.01).reason === 'locked';
+    expect(locked).toBe(true);
+    const turned = angDist(e.state.gapAngle.A, start);
+    expect(turned).toBeGreaterThan(0.3); // it turns freely until the shackle meets C...
+    expect(turned).toBeLessThan(Math.PI / 2); // ...and never sweeps across C's tube
+    expect(e.stubHits(level(0).pins[0])).toBe(false);
+  });
+
+  test("with C's gap facing it, the shackle passes through C's opening", () => {
+    const e = freed(-Math.PI / 2); // C's gap faces down, toward A
+    for (let i = 0; i < 157; i++) expect(e.rotateBy('A', 0.01).ok).toBe(true); // a quarter turn and more
+  });
+
+  test("C cannot close its tube onto A's shackle resting in its gap", () => {
+    const e = freed(-Math.PI / 2);
+    for (let i = 0; i < 157; i++) e.rotateBy('A', 0.01); // A's shackle now points up, inside C's gap
+    let locked = false;
+    for (let i = 0; i < 200 && !locked; i++) locked = e.rotateBy('C', 0.01).reason === 'locked';
+    expect(locked).toBe(true);
+  });
+});

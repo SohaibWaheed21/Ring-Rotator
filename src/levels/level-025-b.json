@@ -279,7 +279,7 @@
     }
   ],
   "meta": {
-    "difficulty": 20,
+    "difficulty": 20.6,
     "solution": [
       {
         "ring": "e",
@@ -302,24 +302,25 @@
         "gapAngle": 6.2832
       },
       {
+        "bar": "S2",
+        "offset": 108
+      },
+      {
         "ring": "c",
-        "gapAngle": 5.236
+        "gapAngle": 5.236,
+        "turn": -3.1416
       },
       {
         "ring": "b",
-        "gapAngle": 4.7124
+        "gapAngle": 4.9972
       },
       {
-        "ring": "c",
-        "gapAngle": 1.0472
+        "ring": "g",
+        "gapAngle": 5.7832
       },
       {
         "ring": "h",
         "gapAngle": 1.0472
-      },
-      {
-        "bar": "S2",
-        "offset": 108
       },
       {
         "bar": "S3",

@@ -12,14 +12,15 @@ const levels = Object.entries(import.meta.glob<LevelDef>('../src/levels/*.json',
 test('there is at least one level', () => expect(levels.length).toBeGreaterThan(0));
 
 test.each(levels)('%s passes lint and its solution clears the board', (_, level) => {
-  expect(lintLevel(level)).toEqual({ errors: [], warnings: [] });
+  // The replayed solution proves the board solvable, so skip lint's solver (minutes on 30k+ state boards).
+  expect(lintLevel(level, { skipSolver: true })).toEqual({ errors: [], warnings: [] });
   expect(replays(level, level.meta!.solution!)).toBe(true);
-}, 180_000); // the biggest boards (20k+ search states) take the solver about a minute on the target laptop
+});
 
 test('difficulty rises in a sawtooth: each block of five levels is harder on average than the last', () => {
   const d = LEVELS.map((boards) => Math.max(...boards.map((b) => b.meta!.difficulty!)));
   const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / xs.length;
-  const blocks = [0, 5, 10, 15, 20, 25].map((i) => avg(d.slice(i, i + 5)));
+  const blocks = Array.from({ length: Math.ceil(d.length / 5) }, (_, k) => avg(d.slice(5 * k, 5 * k + 5)));
   blocks.forEach((b, i) => i && expect(b, `levels ${i * 5 + 1}-${i * 5 + 5}`).toBeGreaterThan(blocks[i - 1]));
   expect(avg(d.slice(-10))).toBeGreaterThan(avg(d.slice(0, 10)) * 2);
 });

@@ -1,7 +1,7 @@
 // Hud: the HTML layer over the canvas. Main menu (title, play, levels, settings), top bar (level
-// select, level name, score, hint, settings, restart), the hint ad offer, the chapter title card, the settings panel, the level select (chapters of ten) and the level-complete overlay. Game calls
+// select, level name, score, hint, settings, restart), the tutorial coach (speech bubble and pointing hand), the hint ad offer, the chapter title card, the settings panel, the level select (chapters of ten) and the level-complete overlay. Game calls
 // its setters and listens through the on* callbacks. Styles in ui.css, colours from the theme.
-import { CHAPTER, themeFor, type Theme } from '../render/palette';
+import { CHAPTER, skyAt, themeFor, type Theme } from '../render/palette';
 import { GAME_TITLE } from '../config';
 import type { Settings } from '../storage/SaveManager';
 import { frameLayers } from './frames';
@@ -28,6 +28,7 @@ export class Hud {
   onReset = () => {};
   onSettings = () => {};
   onHint = () => {};
+  onCoachTap = () => {};     // the player tapped the tutorial bubble
   onWatchAd = () => {};
   onButton = () => {};       // any button pressed (click sound)
   onGust = (_kind: BreezeKind) => {};
@@ -74,6 +75,9 @@ export class Hud {
         <button class="settings-btn" aria-label="Settings">&#9881;</button>
         <button class="restart" aria-label="Restart level">&#8635;</button>
       </div>
+      <!-- the coach sits under every overlay (chapter card, level select, settings) -->
+      <span class="coach-hand" aria-hidden="true" hidden>&#128070;</span>
+      <p class="coach" role="status" hidden></p>
       <div class="overlay complete" hidden>
         <div class="confetti" aria-hidden="true"></div>
         <div class="panel">
@@ -144,6 +148,7 @@ export class Hud {
     $('.play').onclick = () => this.onPlay();
     $('.home').onclick = () => { this.levels.hidden = true; this.onHome(); };
     $('.hint-btn').onclick = () => this.onHint();
+    $('.coach').onclick = () => this.onCoachTap();
     const offer = $('.ad-offer');
     $('.no-ad').onclick = () => (offer.hidden = true);
     $('.watch-ad').onclick = () => { offer.hidden = true; this.onWatchAd(); };
@@ -250,12 +255,18 @@ export class Hud {
   }
 
   /** Recolour the UI (CSS variables read by ui.css and the page background). */
-  setTheme(theme: Theme) {
+  /** A puff of cloud and sparkles at a screen point where a ring broke (only the sky theme shows it). */
+  poof(x: number, y: number, size: number) { this.breeze.poof(x, y, size); }
+
+  /** `day`: Sunny Sky's time of day for this level, 0 (morning) to 1 (sunset); noon if left out. */
+  setTheme(theme: Theme, day = 0.5) {
     const s = document.documentElement.style;
-    s.setProperty('--backdrop', theme.backdrop);
+    const sky = theme.finish === 'plastic' ? skyAt(day) : undefined;
+    s.setProperty('--backdrop', sky?.backdrop ?? theme.backdrop);
+    if (sky) for (const k of ['sunX', 'sunY', 'sun'] as const) s.setProperty(`--${k}`, sky[k]);
     s.setProperty('--frame', theme.frame ? frameLayers(theme.frame) : 'none');
     for (const side of ['top', 'bottom', 'left', 'right'] as const) s.setProperty(`--frame-${side}`, theme.frame?.[side] ?? 'none');
-    this.breeze.set(theme.frame && theme.finish !== 'plastic' ? theme.finish : null);
+    this.breeze.set(theme.finish === 'plastic' ? 'sky' : theme.finish); // the sky has no frame, only its sun and drifting clouds
     s.setProperty('--text', theme.text);
     s.setProperty('--accent', theme.accent);
     s.setProperty('--panel', theme.panel);
@@ -297,6 +308,36 @@ export class Hud {
     countUp($('.points'), c.score);
     burstConfetti($('.confetti'), c.colors);
     (c.hasNext ? this.nextBtn : $('.replay')).focus();
+  }
+
+  /** Hints exist from a certain level on: before that the bulb is hidden. */
+  showHintButton(on: boolean) {
+    this.root.querySelector<HTMLElement>('.hint-btn')!.hidden = !on;
+  }
+
+  /**
+   * The tutorial coach: a speech bubble (null hides it). `hand`: a pointing hand at a screen point,
+   * swiping along (dx, dy) pixels, to show a drag. `toHint`: the bubble sits under the hint button,
+   * pointing at it, and the button pulses.
+   */
+  coach(text: string | null, opts: { hand?: { x: number; y: number; dx: number; dy: number }; toHint?: boolean } = {}) {
+    const bubble = this.root.querySelector<HTMLElement>('.coach')!;
+    const hand = this.root.querySelector<HTMLElement>('.coach-hand')!;
+    const bulb = this.root.querySelector<HTMLElement>('.hint-btn')!;
+    bubble.hidden = !text;
+    bubble.textContent = text ?? '';
+    bubble.classList.toggle('to-hint', !!(text && opts.toHint));
+    bulb.classList.toggle('pulse', !!(text && opts.toHint));
+    bubble.style.cssText = '';
+    if (text && opts.toHint) { // just below the bulb, its arrow under the bulb's centre
+      const b = bulb.getBoundingClientRect();
+      bubble.style.cssText = `top:${b.bottom + 14}px; right:${Math.max(8, innerWidth - b.right - 12)}px; --arrow:${b.width / 2 + Math.max(0, b.right + 12 - innerWidth) + 12}px`;
+    }
+    hand.hidden = !(text && opts.hand);
+    if (text && opts.hand) {
+      const { x, y, dx, dy } = opts.hand;
+      hand.style.cssText = `left:${x}px; top:${y}px; --dx:${dx}px; --dy:${dy}px`;
+    }
   }
 
   setHints(n: number) {

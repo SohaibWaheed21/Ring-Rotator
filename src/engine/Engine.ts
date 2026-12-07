@@ -3,7 +3,7 @@
 // levelComplete) drive the renderer, audio and UI. The renderer may read `state` and the query
 // methods but must never change state. Same level + same moves = same result, always.
 import { angDist, wrap } from './angles.ts';
-import { PIN_SLACK } from './config.ts';
+import { BAR_LOOK, PIN_SLACK } from './config.ts';
 import type { BarDef, EngineEvent, LevelDef, MoveResult, PinDef, RingDef, State } from './types.ts';
 
 /** World position of a pin's far end, with its owner's gap at `ownerAngle` (default: the owner's starting angle). */
@@ -156,10 +156,12 @@ export class Engine {
       // While pins or bars can stop the ring, turn in small steps; otherwise the rest in one go.
       const owned = this.pins.filter((p) => p.owner === id && this.isActive(p));
       const bars = this.barsNear(id);
-      const want = owned.length || bars.length ? Math.sign(left) * Math.min(MAX_STEP, Math.abs(left)) : left;
+      const stubs = this.freeStubsNear(id);
+      const want = owned.length || bars.length || stubs.length ? Math.sign(left) * Math.min(MAX_STEP, Math.abs(left)) : left;
       const done = this.within((t) => (s.gapAngle[id] = wrap(s.gapAngle[id] + t)), want, () =>
         owned.every((p) => !this.isActive(p) || this.isClear(p) || this.drift(p) <= this.slackOf(p)) &&
-        bars.every((b) => !this.hits(id, b)));
+        bars.every((b) => !this.hits(id, b)) &&
+        stubs.every((p) => !this.stubHits(p)));
       moved += done;
       left -= want;
       for (const p of owned) if (this.isActive(p) && this.drift(p) > this.slackOf(p)) s.detached.add(p.id); // R5: out through the gap
@@ -183,8 +185,10 @@ export class Engine {
     let left = delta;
     while (Math.abs(left) > 1e-9 && s.present.has(id)) {
       const want = Math.sign(left) * Math.min(BAR_STEP, Math.abs(left));
+      const others = this.presentBars().filter((b) => b !== id);
       const done = this.within((t) => (s.offset[id] += t), want, () =>
-        ![...this.rings.keys()].some((r) => s.present.has(r) && this.hits(r, id)));
+        ![...this.rings.keys()].some((r) => s.present.has(r) && this.hits(r, id)) &&
+        !others.some((b) => this.barsTouch(id, b)));
       moved += done;
       left -= want;
       if (s.offset[id] < lo || s.offset[id] > hi) {
@@ -224,6 +228,35 @@ export class Engine {
     return { ok: true, events };
   }
 
+  /**
+   * R10 (2026-12-06): a free shackle is solid. A pin that grips nothing any more (its held ring has
+   * gone, or it slid out through the gap) stays on its owner and may not sit in another ring's tube,
+   * except in that ring's gap: turning its owner stops when its clip meets a tube, and so does turning
+   * a ring whose tube would close onto it.
+   */
+  stubHits(pin: PinDef) {
+    const owner = this.ring(pin.owner);
+    const [x, y] = pinEnd(pin, owner, this.state.gapAngle[owner.id]);
+    for (const id of this.state.present) {
+      const o = this.rings.get(id);
+      if (!o || o.id === owner.id || Math.abs(Math.hypot(x - o.cx, y - o.cy) - o.r) > o.tube) continue; // not on its tube
+      if (o.gapHalf !== null && angDist(this.state.gapAngle[o.id], Math.atan2(y - o.cy, x - o.cx)) <= o.gapHalf - pin.halfWidth) continue; // in its gap
+      return true;
+    }
+    return false;
+  }
+
+  /** Free shackles that turning ring `id` could run into: its own, and others' resting near its circle. */
+  private freeStubsNear(id: string) {
+    const r = this.ring(id);
+    return this.pins.filter((p) => {
+      if (!this.state.present.has(p.owner) || this.isActive(p)) return false;
+      if (p.owner === id) return true;
+      const [x, y] = pinEnd(p, this.ring(p.owner), this.state.gapAngle[p.owner]);
+      return Math.abs(Math.hypot(x - r.cx, y - r.cy) - r.r) <= r.tube + 1;
+    });
+  }
+
   /** Does bar `barId` overlap ring `ringId`'s tube (anywhere but its gap) right now? */
   hits(ringId: string, barId: string) {
     const r = this.ring(ringId);
@@ -239,6 +272,26 @@ export class Engine {
       if (Math.abs(Math.hypot(px, py) - r.r) < band && (room < 0 || angDist(Math.atan2(py, px), g) > room)) return true;
     }
     return false;
+  }
+
+  /**
+   * R11 (2026-12-06): bars are solid to each other. Do the drawn bodies of bars `a` and `b` overlap
+   * right now? (Clamps never block anything, H1.)
+   */
+  barsTouch(a: string, b: string) {
+    const A = this.bars.get(a)!, B = this.bars.get(b)!;
+    const oa = this.state.offset[a], ob = this.state.offset[b];
+    const band = (A.width + B.width) * BAR_LOOK;
+    const ax = oa * Math.cos(A.axis), ay = oa * Math.sin(A.axis);
+    const [x0, y0, x1, y1] = this.box(A, oa), [u0, v0, u1, v1] = this.box(B, ob);
+    if (x0 > u1 + band || u0 > x1 + band || y0 > v1 + band || v0 > y1 + band) return false; // far apart
+    return this.samples.get(a)!.some(([x, y]) => distToBar(B, ob, x + ax, y + ay) < band);
+  }
+
+  /** A bar's bounding box after sliding `o`: [minX, minY, maxX, maxY]. */
+  private box(bar: BarDef, o: number) {
+    const xs = bar.points.map(([x]) => x + o * Math.cos(bar.axis)), ys = bar.points.map(([, y]) => y + o * Math.sin(bar.axis));
+    return [Math.min(...xs), Math.min(...ys), Math.max(...xs), Math.max(...ys)];
   }
 
   /** Cheap test first: can any part of the bar be within `band` of the ring's circle at all? */

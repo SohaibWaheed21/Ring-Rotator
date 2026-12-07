@@ -56,25 +56,9 @@
   ],
   "pins": [
     {
-      "id": "pba",
-      "owner": "b",
-      "held": "a",
-      "halfWidth": 0.12,
-      "attach": 4.1888,
-      "len": 45
-    },
-    {
-      "id": "pcb",
-      "owner": "c",
+      "id": "pab",
+      "owner": "a",
       "held": "b",
-      "halfWidth": 0.12,
-      "attach": 5.236,
-      "len": 45
-    },
-    {
-      "id": "pec",
-      "owner": "e",
-      "held": "c",
       "halfWidth": 0.12,
       "attach": 3.1416,
       "len": 45
@@ -85,6 +69,22 @@
       "held": "d",
       "halfWidth": 0.12,
       "attach": 2.0944,
+      "len": 45
+    },
+    {
+      "id": "pbc",
+      "owner": "b",
+      "held": "c",
+      "halfWidth": 0.12,
+      "attach": 3.1416,
+      "len": 45
+    },
+    {
+      "id": "pec",
+      "owner": "e",
+      "held": "c",
+      "halfWidth": 0.12,
+      "attach": 3.1416,
       "len": 45
     }
   ],
@@ -113,11 +113,11 @@
     }
   ],
   "meta": {
-    "difficulty": 8.7,
+    "difficulty": 9.7,
     "solution": [
       {
-        "ring": "a",
-        "gapAngle": 6.2832
+        "ring": "c",
+        "gapAngle": 5.5982
       },
       {
         "ring": "d",
@@ -125,7 +125,7 @@
       },
       {
         "ring": "b",
-        "gapAngle": 2.0944
+        "gapAngle": 3.1416
       },
       {
         "bar": "S1",

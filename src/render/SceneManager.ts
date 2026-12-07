@@ -64,6 +64,12 @@ export class SceneManager {
     ];
   }
 
+  /** World position on the board plane -> screen (client) pixel position. */
+  toScreen(x: number, y: number): [number, number] {
+    const r = this.canvas.getBoundingClientRect();
+    return [r.left + r.width / 2 + (x - this.cx) / this.worldPerPx, r.top + r.height / 2 - (y - this.cy) / this.worldPerPx];
+  }
+
   unitsPerPx() {
     return this.worldPerPx;
   }

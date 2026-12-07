@@ -1,7 +1,7 @@
 // Materials: the glossy "toy plastic" look (docs/ui-plan.md). A bright colour lit by the one key
 // light (so tubes still read as round), a soft highlight, and a dark outline around every board
 // piece, like a picture book. Colours come from the active theme (palette.ts); rings also take
-// the theme's finish (painted wood, frosted ice).
+// the theme's finish (painted wood, frosted ice, glossy pearl).
 import '@babylonjs/core/Rendering/outlineRenderer'; // registers mesh.renderOutline
 import type { Scene } from '@babylonjs/core/scene';
 import type { AbstractMesh } from '@babylonjs/core/Meshes/abstractMesh';
@@ -41,6 +41,10 @@ export function createRingMaterial(scene: Scene, colorKey: string, finish = THEM
     m.emissiveColor = m.diffuseColor.scale(0.38);
     m.specularColor = new Color3(0.2, 0.2, 0.2);  // painted wood: soft sheen, not plastic shine
     m.specularPower = 16;
+  } else if (finish === 'pearl') {
+    m.emissiveTexture = tex; // additive: a soft pastel sheen, like mother-of-pearl
+    m.specularColor = Color3.White();
+    m.specularPower = 120; // a tight, bright highlight: polished
   } else {
     m.diffuseColor = Color3.Lerp(m.diffuseColor, Color3.White(), 0.3); // frosted: paler
     m.emissiveColor = m.diffuseColor.scale(GLOW);
@@ -56,7 +60,7 @@ export function createRingMaterial(scene: Scene, colorKey: string, finish = THEM
  * which took ~0.3-0.6 s on the target laptop), so the first Forest or Ice level appears at once.
  */
 export async function prewarmFinishes(scene: Scene, mesh: AbstractMesh) {
-  for (const finish of ['wood', 'ice'] as const) {
+  for (const finish of ['wood', 'ice', 'pearl'] as const) {
     const m = createRingMaterial(scene, 'pin', finish); // the colour does not change the shader
     await m.forceCompilationAsync(mesh);
     m.dispose(); // keeps the shared texture and the compiled shader
@@ -66,7 +70,7 @@ export async function prewarmFinishes(scene: Scene, mesh: AbstractMesh) {
 const textures = new WeakMap<Scene, Map<string, DynamicTexture>>();
 
 /** The pattern of a finish, drawn once per scene: u goes around the tube, v along it. */
-function finishTexture(scene: Scene, finish: 'wood' | 'ice') {
+function finishTexture(scene: Scene, finish: 'wood' | 'ice' | 'pearl') {
   let byFinish = textures.get(scene);
   if (!byFinish) textures.set(scene, (byFinish = new Map()));
   let tex = byFinish.get(finish);
@@ -92,6 +96,19 @@ function finishTexture(scene: Scene, finish: 'wood' | 'ice') {
       g.strokeStyle = 'rgba(60, 35, 10, 0.35)';
       g.lineWidth = 1.5;
       for (const s of [3, 6, 9]) { g.beginPath(); g.ellipse(x, y, s * 0.6, s * 1.6, 0, 0, 2 * Math.PI); g.stroke(); }
+    }
+  } else if (finish === 'pearl') {
+    // Nacre: black (adds nothing) with soft streaks of pale pink, mint and lilac light along the tube, like mother-of-pearl.
+    g.fillStyle = '#000000';
+    g.fillRect(0, 0, W, H);
+    const tints = ['255, 190, 220', '180, 255, 230', '210, 190, 255'];
+    for (let i = 0; i < 6; i++) { // lengthwise, gently wavy streaks (across the tube they read as candy stripes)
+      g.strokeStyle = `rgba(${tints[i % 3]}, ${0.1 + rnd() * 0.08})`;
+      g.lineWidth = 3 + rnd() * 5;
+      const x0 = rnd() * W, amp = 2 + rnd() * 4, k = 1 + Math.floor(rnd() * 2);
+      g.beginPath();
+      for (let y = 0; y <= H; y += 8) g.lineTo(x0 + amp * Math.sin((2 * Math.PI * k * y) / H), y); // periodic: tiles along v
+      g.stroke();
     }
   } else {
     // Frost: black (adds nothing) with thin white streaks and sparkles (added as light).

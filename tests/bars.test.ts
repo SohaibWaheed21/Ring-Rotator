@@ -4,6 +4,7 @@ import { describe, expect, test } from 'vitest';
 import { Engine } from '../src/engine/Engine';
 import { lintLevel } from '../src/engine/lint';
 import { solve } from '../src/engine/solver';
+import { BAR_LOOK } from '../src/engine/config';
 import type { BarDef, LevelDef } from '../src/engine/types';
 import { pinToward, replays, ring, turn } from './boards';
 
@@ -70,5 +71,40 @@ describe('bars', () => {
   test('lint: clamps must be on the bar, and a bar may not start inside a tube', () => {
     expect(lintLevel({ ...BOARD, bars: [{ ...rod, clamps: [[0, 50]] }] }).errors.join()).toMatch(/clamp .* not on the bar/);
     expect(lintLevel({ ...BOARD, rings: [{ ...A, gapAngle: Math.PI / 2 }, B, C, D] }).errors.join()).toMatch(/S1 starts inside ring A/);
+  });
+});
+
+describe('R11: bars are solid to each other', () => {
+  // H slides left and right; V stands across H's path on the right and slides up and down. A far-off
+  // ring E (held by nothing) is only there so the level has a ring.
+  const H: BarDef = { id: 'H', points: [[-100, 0], [100, 0]], width: 6, axis: 0, clamps: [[0, 0]], color: 'c1' };
+  const V: BarDef = { id: 'V', points: [[160, -100], [160, 100]], width: 6, axis: Math.PI / 2, clamps: [[160, 0]], color: 'c2' };
+  const E = ring('E', -400, 400, 0);
+  const LEVEL: LevelDef = { schema: 1, id: 'barbar', rings: [E], pins: [], bars: [H, V] };
+  const band = (H.width + V.width) * BAR_LOOK; // drawn bodies touch at this centre-line distance
+
+  test('H slides into V and stops where their drawn bodies meet', () => {
+    const e = new Engine(LEVEL);
+    expect(e.slideBy('H', 500).events).toContainEqual({ type: 'locked', id: 'H' });
+    expect(e.state.offset['H']).toBeCloseTo(60 - band, 0); // H's right end (100) stops band short of x = 160
+    expect(e.state.present.has('H')).toBe(true);
+  });
+
+  test('order matters: once V is pulled out of the way, H slides free', () => {
+    const e = new Engine(LEVEL);
+    const bars = (r: Parameters<typeof departed>[0]) => departed(r).filter((id) => id !== 'E'); // E holds nothing: it leaves at the first move
+    expect(bars(e.slideBy('V', 500))).toEqual(['V']);
+    expect(bars(e.slideBy('H', 500))).toEqual(['H']);
+  });
+
+  test('V cannot slide through H when H is in its way', () => {
+    const across: BarDef = { ...V, points: [[60, 40], [60, 200]], clamps: [[60, 120]] }; // V above H, crossing H's line when it moves down
+    const e = new Engine({ ...LEVEL, bars: [H, across] });
+    expect(e.slideBy('V', -500).events).toContainEqual({ type: 'locked', id: 'V' });
+    expect(e.state.offset['V']).toBeCloseTo(-(40 - band), 0);
+  });
+
+  test('lint: bars may not start overlapping', () => {
+    expect(lintLevel({ ...LEVEL, bars: [H, { ...V, points: [[90, -100], [90, 100]], clamps: [[90, 0]] }] }).errors.join()).toMatch(/bars H and V start overlapping/);
   });
 });

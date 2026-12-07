@@ -70,6 +70,24 @@ export const BUSHES = frame([
   ...([[124, 28], [70, 70]] as const).map(([a, d]) => (s: number) => circle(s + a, d, 5, '#ffd23f', LEAF_LINE)),
 ]);
 
+const REEF_LINE = '#021b22';
+
+/** A seaweed frond: a tall rounded blade standing up from the sand. */
+const frond = (a: number, h: number, fill: string): Shape => (p) => {
+  const [x1, y1] = p(a, 0), [x2, y2] = p(a + 12, h);
+  return `<rect x='${Math.min(x1, x2)}' y='${Math.min(y1, y2)}' width='${Math.abs(x2 - x1)}' height='${Math.abs(y2 - y1)}' rx='6' fill='${fill}' stroke='${REEF_LINE}' stroke-width='3'/>`;
+};
+
+/** Coral Reef: a seabed of sand with coral clusters, swaying seaweed and a few pearls. */
+export const CORAL = frame([
+  (s) => box(s - 10, -10, LEN + 20, 40, '#e8c98a', REEF_LINE),
+  ...([[6, 74, '#2ea37a'], [70, 86, '#3cc28f'], [128, 64, '#2ea37a']] as const).map(([a, h, fill]) => (s: number) => frond(s + a, h, fill)),
+  ...([[36, 38, 15, '#ff6f61'], [50, 54, 12, '#ff6f61'], [30, 62, 9, '#ff9a8b'], [100, 40, 16, '#ff9ec4'], [112, 58, 11, '#ff9ec4']] as const)
+    .map(([a, d, r, fill]) => (s: number) => circle(s + a, d, r, fill, REEF_LINE)),
+  ...([[86, 26], [148, 30]] as const).map(([a, d]) => (s: number) => circle(s + a, d, 6, '#fff6ee', REEF_LINE)),
+  ...([[34, 34, 8], [98, 36, 9]] as const).map(([a, d, len]) => (s: number) => shine(s + a, d, len)),
+]);
+
 const ICE_LINE = '#1d2b55';
 
 /** Frosty Peaks: a wall of stacked, rounded ice blocks with white glints. */

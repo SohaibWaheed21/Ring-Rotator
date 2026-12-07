@@ -1,7 +1,7 @@
 // Themes (docs/ui-plan.md): one per ten levels. A theme sets the backdrop, the UI colours, the
 // outline colour, and the colour behind every palette key that level files use (c1..c5, pin,
 // clamp, rod). Kept free of Babylon so the dev editor can draw with the same colours.
-import { BUSHES, ICE_BLOCKS, type Frame } from '../ui/frames';
+import { BUSHES, CORAL, ICE_BLOCKS, type Frame } from '../ui/frames';
 
 export interface Theme {
   name: string;
@@ -12,14 +12,34 @@ export interface Theme {
   panel: string;    // button and panel fill
   line: string;     // button and panel border
   outline: string;  // outline around every board piece
-  finish: 'plastic' | 'wood' | 'ice'; // ring surface and decorations (Materials.ts, RingDecor.ts)
+  finish: 'plastic' | 'wood' | 'ice' | 'pearl'; // ring surface and decorations (Materials.ts, RingDecor.ts)
   colors: Record<string, string>;
+}
+
+const mixHex = (a: string, b: string, k: number) => '#' + [1, 3, 5].map((i) =>
+  Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
+
+/** Sunny Sky's day, as [top, horizon] colours: soft morning, bright noon, warm sunset. */
+const DAY = [['#c3e4ff', '#ffe2c4'], ['#9fd8ff', '#d4f4e4'], ['#8f95f0', '#ffc49a']] as const;
+
+/**
+ * Chapter 1 runs through one day (levels 1 to 10 = t from 0 to 1): the sky colours and the sun, which
+ * climbs from the left, is highest at noon and sets on the right, warming as it goes. CSS values for Hud.
+ */
+export function skyAt(t: number) {
+  const k = Math.min(1, Math.max(0, t)) * 2, [a, b] = k <= 1 ? [DAY[0], DAY[1]] : [DAY[1], DAY[2]], f = k <= 1 ? k : k - 1;
+  return {
+    backdrop: `radial-gradient(circle, #ffffff66 2.5px, transparent 3px) 0 0 / 32px 32px, linear-gradient(${mixHex(a[0], b[0], f)}, ${mixHex(a[1], b[1], f)})`,
+    sunX: `${12 + 76 * t}%`,
+    sunY: `${14 + 18 * (2 * t - 1) ** 2}%`,
+    sun: mixHex('#ffd23f', '#ff8f3c', Math.max(0, 2 * t - 1)),
+  };
 }
 
 /** Chapter 1 (levels 1-10): our own look. Bright toy colours on a soft sky with polka dots. */
 const BRAND: Theme = {
   name: 'Sunny Sky', // shown to players; "Brand" in the plan
-  backdrop: 'radial-gradient(circle, #ffffff66 2.5px, transparent 3px) 0 0 / 32px 32px, linear-gradient(#9fd8ff, #d4f4e4)',
+  backdrop: skyAt(0.5).backdrop, // noon; each level sets its own time of day (Game)
   text: '#23264a', accent: '#ff4f8b', panel: '#ffffff', line: '#23264a', outline: '#23264a', finish: 'plastic',
   colors: {
     c1: '#ff8a1f', // tangerine
@@ -83,8 +103,35 @@ const ICE: Theme = {
   },
 };
 
+/**
+ * Chapter 4 (levels 31-40): under the sea, the first dark theme. Deep teal water with light rays and
+ * bubbles, glossy pearly rings with little pearls, a seabed frame of coral and seaweed. Dark panels
+ * with light text and borders (text sits on the dark water too).
+ */
+const REEF: Theme = {
+  name: 'Coral Reef',
+  frame: CORAL,
+  backdrop: `${tile(120, `<g fill='none' stroke='#bff6ff' stroke-opacity='.35' stroke-width='2'>
+    <circle cx='24' cy='30' r='6'/><circle cx='34' cy='14' r='3.5'/><circle cx='88' cy='78' r='5'/><circle cx='96' cy='62' r='2.5'/></g>`)},
+    linear-gradient(100deg, transparent 30%, #ffffff10 38%, transparent 46%, transparent 58%, #ffffff0c 64%, transparent 70%),
+    radial-gradient(ellipse at 50% -10%, #2fa7b8, #0e5a6e 45%, #08364a)`,
+  text: '#f2fdff', accent: '#ff7a59', panel: '#0d4a5a', line: '#e8fbff', outline: '#021b22', finish: 'pearl',
+  colors: {
+    c1: '#ff6f61', // coral
+    c2: '#2ed3a0', // sea green
+    c3: '#b38cff', // pearl violet
+    c4: '#3ec7ff', // lagoon blue
+    c5: '#ffd23f', // sunny fish yellow
+    pin: '#fff6ee', // pearl collars
+    clamp: '#062a33', // dark rock
+    rod: '#86aab6', // weathered driftwood grey
+    decor: '#fff1e6', // little pearls on the rings
+    pearl: '#f6f0ff', // pearl beads (shatter)
+  },
+};
+
 /** One entry per chapter of ten levels, in order; add new themes here. */
-export const THEMES: Theme[] = [BRAND, FOREST, ICE];
+export const THEMES: Theme[] = [BRAND, FOREST, ICE, REEF];
 
 /** Levels per chapter; each chapter has one theme. */
 export const CHAPTER = 10;

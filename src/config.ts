@@ -10,3 +10,6 @@ export const TOUCH_SLOP_PX = 16;
 
 /** Dev builds open every level in the level select (testing); real builds unlock one by one. */
 export const UNLOCK_ALL = import.meta.env.DEV;
+
+/** Dev builds top the hint stock up to this many on load (testing); real builds start with START_HINTS. */
+export const DEV_HINTS = import.meta.env.DEV ? 100 : 0;

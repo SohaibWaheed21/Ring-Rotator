@@ -6,10 +6,11 @@
 //  - nudge an owner whose pins are engaged as far as it goes either way (its pins slide a little,
 //    which can push one into a nearby gap). A nudge that changes no pin's clearness is dropped:
 //    otherwise every few-degree wiggle would count as a new state;
-//  - slide a bar as far as it goes either way (until a ring tube stops it, or it comes free).
+//  - slide a bar as far as it goes either way (until a ring tube stops it, or it comes free);
+//  - if a turn the short way is cut short (R10: a free shackle in the way), the same aim the long way round.
 // Breadth-first search over the resulting states gives the shortest solution.
 import { Engine, type EngineOptions } from './Engine.ts';
-import { angDelta, angDist, wrap } from './angles.ts';
+import { TAU, angDelta, angDist, wrap } from './angles.ts';
 import type { LevelDef, Move, State } from './types.ts';
 
 export type { Move };
@@ -37,6 +38,13 @@ function aims(engine: Engine, ring: string): number[] {
   return out;
 }
 
+/** The signed angle a turn of `delta` travelled from `from` to `to` (the whole `delta` if the ring left). */
+function turned(from: number, to: number, delta: number, stayed: boolean) {
+  if (!stayed) return delta;
+  const d = angDelta(from, to);
+  return Math.sign(d) === Math.sign(delta) ? d : d + Math.sign(delta) * TAU;
+}
+
 /** Which pins are clear right now (to tell whether a nudge achieved anything). */
 const clearPins = (e: Engine) => e.pins.filter((p) => e.isActive(p) && e.isClear(p)).map((p) => p.id).join();
 
@@ -58,24 +66,31 @@ export function solve(level: LevelDef, maxStates = 200_000, opts: EngineOptions 
     for (const { state, path } of frontier) {
       engine.restore(state);
       const cleared = clearPins(engine);
-      const moves: [string, number, boolean][] = []; // id, delta, is a bar
+      const moves: [string, number, boolean, boolean?][] = []; // id, delta, is a bar, the long way round
       for (const id of state.present) {
         if (engine.bars.has(id)) {
           moves.push([id, SLIDE, true], [id, -SLIDE, true]);
           continue;
         }
         const cur = state.gapAngle[id];
-        for (const a of aims(engine, id)) if (angDist(cur, a) > 1e-6) moves.push([id, angDelta(cur, a), false]);
+        for (const a of aims(engine, id)) {
+          const d = angDelta(cur, a);
+          if (Math.abs(d) > 1e-6) moves.push([id, d, false], [id, d - Math.sign(d) * TAU, false, true]);
+        }
         if (!engine.canRotate(id)) moves.push([id, NUDGE, false], [id, -NUDGE, false]);
       }
-      for (const [id, delta, isBar] of moves) {
+      let shortLocked = false; // whether the move just before (the short way to the same aim) was cut short
+      for (const [id, delta, isBar, long] of moves) {
+        if (long && !shortLocked) continue; // the short way got there: the long way adds nothing
         engine.restore(state);
         const res = isBar ? engine.slideBy(id, delta) : engine.rotateBy(id, delta);
+        shortLocked = !res.ok || res.events.some((e) => e.type === 'locked');
         if (!res.ok) continue;
         if (Math.abs(delta) === NUDGE && !res.events.some((e) => e.type === 'departed') && clearPins(engine) === cleared) continue;
         const move: Move = isBar
           ? { bar: id, offset: engine.state.offset[id] }
           : { ring: id, gapAngle: engine.state.present.has(id) ? engine.state.gapAngle[id] : wrap(state.gapAngle[id] + delta) };
+        if (long && 'ring' in move) move.turn = turned(state.gapAngle[id], move.gapAngle, delta, engine.state.present.has(id));
         const path2 = [...path, move];
         if (engine.isComplete()) return { solution: path2, explored: seen.size };
         const s = engine.snapshot();

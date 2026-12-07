@@ -18,6 +18,13 @@ export const PIN_HALF_WIDTH = 0.12;
  */
 export const PIN_SLACK = 0.15;
 
+/**
+ * A bar is drawn this many times thicker than its collision width with rings (bar.width), so it
+ * reads like a ring tube. Two bars touch when their drawn bodies meet (R11), never sinking into each
+ * other on screen. The renderer draws with the same factor.
+ */
+export const BAR_LOOK = 1.4;
+
 /** Free 1:1 rotation, no snapping: confirmed by E2. Read by input. */
 export type RotationMode = 'free' | 'snapped';
 export const ROTATION_MODE: RotationMode = 'free';

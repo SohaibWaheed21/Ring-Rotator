@@ -12,6 +12,7 @@ export interface SaveData {
   best: Record<string, number>;  // best score per level id
   settings?: Partial<Settings>;  // optional: saves from before settings existed have none
   hints?: number;                // hints in stock; missing means a new player (START_HINTS)
+  seen?: string[];               // one-time tutorials already shown (e.g. 'hints')
 }
 
 const DEFAULT_SETTINGS: Settings = { sound: true, music: true, vibration: true };
@@ -51,6 +52,17 @@ export class SaveManager {
 
   setSetting(key: keyof Settings, on: boolean) {
     this.data.settings = { ...this.data.settings, [key]: on };
+    this.write();
+  }
+
+  /** Whether a one-time tutorial was already shown. */
+  hasSeen(key: string) {
+    return !!this.data.seen?.includes(key);
+  }
+
+  markSeen(key: string) {
+    if (this.hasSeen(key)) return;
+    this.data.seen = [...(this.data.seen ?? []), key];
     this.write();
   }
 

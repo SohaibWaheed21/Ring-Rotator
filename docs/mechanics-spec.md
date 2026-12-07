@@ -108,6 +108,10 @@ A level must never start with a ring that already satisfies R6 (lint rule).
 
 **R9. Order emerges from the rules.** Outer rings must be cleared before the rings they hook can leave. Do not hard-code an order.
 
+**R10. A free shackle is solid (2026-12-06, developer's call, not yet checked in the reference).** A pin whose held ring has left still sticks out of its owner ring (shackles stay until their ring leaves). When the owner turns, that empty shackle cannot pass through another present ring's tube: the turn stops at contact, unless the shackle meets that ring's gap. A ring also cannot turn its tube onto such a shackle. Shipped levels were re-checked: those that became unsolvable were remade one step harder (levelgen).
+
+**R11. Bars are solid to each other (2026-12-06, developer's call after reference level 41; not yet checked in the reference).** A sliding bar stops where its drawn body meets another present bar's drawn body (drawn thickness = `bar.width * BAR_LOOK`, so they never sink into each other on screen), and only moves on once the other bar has slid out of the way or left. Clamps still never block anything (H1). A level may not start with two bars overlapping (lint). Chapter 4 builds sliding-bar puzzles on this: latches (an L-bar blocked by a bolt), locks (bolt plus keeper) and vises (bolts at both ends). All earlier levels were re-checked and still solve.
+
 ### 6.3b Slide bars and stop rods (M6; confirmed by G2, G3, G4, 2026-11-26; built in M6 part 2)
 - **One object, two looks.** A *bar* (straight, L or U shaped) and a *stop rod* (short, straight, grey) are the same thing (grey rods behave exactly like coloured bars, H2): a rigid piece held on a straight **track** by fixed guides (*clamps*, also called *shackles*). The guides do not lock anything (G4) and never block a ring or another piece, also after their piece has left (H1); they only keep the piece on its track.
 - **Moving it.** The player drags the piece along its track, **either direction** (G2e, G3a).

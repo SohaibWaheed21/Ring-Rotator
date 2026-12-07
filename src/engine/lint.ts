@@ -55,9 +55,13 @@ export function lintLevel(level: LevelDef, { skipSolver = false } = {}): LintRes
     const engine = new Engine(level);
     for (const r of level.rings) if (engine.isFree(r.id)) errors.push(`ring ${r.id} would depart before any move`);
     for (const r of level.rings) for (const b of bars.keys()) if (engine.hits(r.id, b)) errors.push(`bar ${b} starts inside ring ${r.id}'s tube`);
+    const ids = [...bars.keys()];
+    for (let i = 0; i < ids.length; i++) for (let j = i + 1; j < ids.length; j++)
+      if (engine.barsTouch(ids[i], ids[j])) errors.push(`bars ${ids[i]} and ${ids[j]} start overlapping (R11)`);
   }
 
-  if (!skipSolver && !errors.length && !solve(level, 200_000, { slack: 0 }).solution) errors.push('the solver found no solution'); // slack 0: fast, and still valid with sliding
+  if (!skipSolver && !errors.length && !solve(level, 200_000, { slack: 0 }).solution && !solve(level, 200_000).solution)
+    errors.push('the solver found no solution'); // slack 0 first: fast, and still valid with sliding; some boards need sliding (R10)
 
   // Rings sit side by side and are joined only by pins (as in the reference boards); tubes that
   // overlap would pass through each other when a ring turns or slides out.

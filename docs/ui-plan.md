@@ -9,10 +9,11 @@ Every block of ten levels has its own theme, and the UI makes the theme visible.
 
 | Levels | Theme | Status |
 |---|---|---|
-| 1-10 | **Brand**: bright toy colours on a soft sky with polka dots | built (M7) |
+| 1-10 | **Brand**: bright toy colours on a soft sky with polka dots; one day from morning (level 1) to sunset (level 10) with the sun crossing the sky, drifting clouds, a cloud poof and sparkles where a ring breaks | built (M7; sky extras 2026-12-07) |
 | 11-20 | **Whispering Woods** (Forest): leafy greens with drifting leaves, berry and flower colours | built (M7) |
 | 21-30 | **Frosty Peaks** (Ice): frosty blues with snowflakes, warm and jewel colours | built (M7) |
-| 31+ | more themes, one per ten levels | later |
+| 31-40 | **Coral Reef**: the first dark theme. Deep teal water with light rays and bubbles, glossy pearl-finish rings with little pearls, a seabed frame (sand, coral, seaweed), rising bubbles instead of gusts, dark panels with light text, an underwater music tone | built (2026-12-06) |
+| 41+ | more themes, one per ten levels | later |
 
 Brand is shown to players as **Sunny Sky**. Backdrop patterns are inline SVG tiles (no image files).
 
@@ -24,7 +25,7 @@ Brand is shown to players as **Sunny Sky**. Backdrop patterns are inline SVG til
   picked to read clearly on that backdrop.
 - **Frame** (`frame`, src/ui/frames.ts): decorated screen edges on all four sides, on phones and
   desktop alike: a hedge of bushes with berries and flowers for Whispering Woods, a wall of ice
-  blocks for Frosty Peaks; none for Sunny Sky. Drawn as small inline SVG tiles repeated along each
+  blocks for Frosty Peaks; none for Sunny Sky (a cloud frame was tried 2026-12-07 and dropped: it read like the frost wall); instead a sun peeks in at the top-right and, on a gust, clouds drift past behind the board. Drawn as small inline SVG tiles repeated along each
   edge; framed themes fit the board with a wider margin so rings stay clear of it.
 - **Ring finish and decorations** (`finish`): Sunny Sky glossy plastic; Whispering Woods painted
   wooden rings (wood grain) with leafy sprigs; Frosty Peaks pale frosted rings (sparkle streaks,
@@ -94,7 +95,7 @@ beige paper; its exact colours are not used). Every theme keeps this look and ch
 
 ## 5. Open decisions
 - The game's final name.
-- Themes for chapters 4+ (levels 31-50, once those levels exist).
+- Themes for chapters 5+ (levels 41-50, once those levels exist).
 - Whether new mechanics should debut with a new theme (stop rods currently debut at level 12,
   the second theme) (?).
 - Whether a theme also changes the music (M8).

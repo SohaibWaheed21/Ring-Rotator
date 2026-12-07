@@ -8,7 +8,7 @@ import type { Move } from './types.ts';
 export function playMove(engine: Engine, move: Move) {
   const isBar = 'bar' in move;
   const id = isBar ? move.bar : move.ring;
-  let left = isBar ? move.offset - engine.state.offset[id] : angDelta(engine.state.gapAngle[id], move.gapAngle);
+  let left = isBar ? move.offset - engine.state.offset[id] : move.turn ?? angDelta(engine.state.gapAngle[id], move.gapAngle);
   const step = isBar ? 1 : 0.01;
   while (Math.abs(left) > 1e-9 && engine.state.present.has(id)) {
     const d = Math.sign(left) * Math.min(step, Math.abs(left));

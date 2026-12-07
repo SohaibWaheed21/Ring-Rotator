@@ -1,11 +1,12 @@
 // RingDecor: theme decorations that ride on a ring (docs/ui-plan.md): leafy sprigs in the forest,
-// ice crystals in the frost. Built in the ring's local frame (gap at angle 0) and parented to the
+// ice crystals in the frost, little pearls on the reef. Built in the ring's local frame (gap at angle 0) and parented to the
 // ring by BoardView, so they turn and fly off with it. Purely visual: the engine never sees them.
 // Spots are picked from the ring id, so a board looks the same every time it is played.
 import type { Scene } from '@babylonjs/core/scene';
 import { Mesh } from '@babylonjs/core/Meshes/mesh';
 import { CreateDiscVertexData } from '@babylonjs/core/Meshes/Builders/discBuilder';
 import { CreateCylinderVertexData } from '@babylonjs/core/Meshes/Builders/cylinderBuilder';
+import { CreateSphereVertexData } from '@babylonjs/core/Meshes/Builders/sphereBuilder';
 import type { VertexData } from '@babylonjs/core/Meshes/mesh.vertexData';
 import { Matrix } from '@babylonjs/core/Maths/math.vector';
 import type { RingDef } from '../engine/types';
@@ -19,13 +20,14 @@ const CLEAR = 0.35; // radians kept free around the gap edges and the ring's own
 export function createRingDecor(def: RingDef, pins: number[], scene: Scene): Mesh | null {
   if (THEME.finish === 'plastic') return null;
   // Raw geometry merged once (one draw call per ring); creating a mesh per leaf and merging was slow.
-  const [first, ...rest] = spots(def, pins).flatMap((a) => (THEME.finish === 'wood' ? sprig(def, a) : crystals(def, a)));
+  const make = THEME.finish === 'wood' ? sprig : THEME.finish === 'pearl' ? pearls : crystals;
+  const [first, ...rest] = spots(def, pins).flatMap((a) => make(def, a));
   if (!first) return null;
   if (rest.length) first.merge(rest);
   const mesh = new Mesh(`${def.id}-decor`, scene);
   first.applyToMesh(mesh);
   const mat = sharedMaterial(scene, 'decor');
-  if (THEME.finish === 'ice') mat.emissiveColor = mat.diffuseColor.scale(0.75); // crystals stay light whichever way they face the light
+  if (THEME.finish !== 'wood') mat.emissiveColor = mat.diffuseColor.scale(0.75); // crystals and pearls stay light whichever way they face the light
   mesh.material = mat;
   return mesh;
 }
@@ -57,6 +59,16 @@ function sprig(def: RingDef, a: number): VertexData[] {
     leaf.transform(Matrix.Scaling(l, wide, 1).multiply(Matrix.RotationZ(t))
       .multiply(Matrix.Translation(bx + l * 0.8 * Math.cos(t), by + l * 0.8 * Math.sin(t), -def.tube * 0.95)));
     return leaf;
+  });
+}
+
+/** A few small pearls sitting on top of the tube, one a little bigger. */
+function pearls(def: RingDef, a: number): VertexData[] {
+  return [[-0.11, 0.42], [0, 0.55], [0.11, 0.38]].map(([da, k]) => {
+    const at = a + da, d = def.tube * k * 2;
+    const p = CreateSphereVertexData({ diameter: d, segments: 8 });
+    p.transform(Matrix.Translation(def.r * Math.cos(at), def.r * Math.sin(at), -def.tube * 0.85));
+    return p;
   });
 }
 

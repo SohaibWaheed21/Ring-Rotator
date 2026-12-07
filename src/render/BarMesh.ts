@@ -14,7 +14,8 @@ import { CreateBox } from '@babylonjs/core/Meshes/Builders/boxBuilder';
 import { VertexBuffer } from '@babylonjs/core/Buffers/buffer';
 import { THEME } from './palette';
 
-export const BAR_LOOK = 1.4; // drawn radius = bar.width * BAR_LOOK (closer to a ring's tube)
+import { BAR_LOOK } from '../engine/config';
+export { BAR_LOOK }; // drawn radius = bar.width * BAR_LOOK (closer to a ring's tube); the engine owns it (R11)
 const BEND_RADIUS = 4;   // bends are rounded over this many bar widths (less on short segments)
 const BEND_STEPS = 10;
 

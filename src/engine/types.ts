@@ -33,8 +33,11 @@ export interface BarDef {
   color: string;              // palette key
 }
 
-/** One step of a solution: turn a ring until its gap faces `gapAngle`, or slide a bar to `offset`. */
-export type Move = { ring: string; gapAngle: number } | { bar: string; offset: number };
+/**
+ * One step of a solution: turn a ring until its gap faces `gapAngle`, or slide a bar to `offset`.
+ * `turn` (signed radians) is set only when the ring must go the long way round (R10: a free shackle blocks the short way).
+ */
+export type Move = { ring: string; gapAngle: number; turn?: number } | { bar: string; offset: number };
 
 export interface LevelDef {
   schema: 1;
