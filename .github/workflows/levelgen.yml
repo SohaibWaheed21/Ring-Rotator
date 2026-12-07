@@ -12,7 +12,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        level: [25, 31, 35]
+        level: [35, 40]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

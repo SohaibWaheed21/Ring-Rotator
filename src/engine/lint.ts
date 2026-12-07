@@ -3,6 +3,8 @@
 // unplayable; warnings point at geometry worth a second look.
 import { Engine, distToBar, pinEnd } from './Engine.ts';
 import { solve } from './solver.ts';
+import { angDist } from './angles.ts';
+import { PIN_HALF_WIDTH } from './config.ts';
 import type { LevelDef } from './types.ts';
 
 export interface LintResult { errors: string[]; warnings: string[]; }
@@ -26,6 +28,8 @@ export function lintLevel(level: LevelDef, { skipSolver = false } = {}): LintRes
   let refsOk = true;
   for (const p of level.pins) {
     const owner = rings.get(p.owner);
+    // A stub starts on its owner's tube: in the owner's own gap it would float beside the opening (attach is gap-relative).
+    if (owner && owner.gapHalf !== null && angDist(p.attach, 0) < owner.gapHalf + PIN_HALF_WIDTH) errors.push(`pin ${p.id}: stub sits in its owner ${owner.id}'s gap`);
     const heldBar = bars.get(p.held);
     if (owner && heldBar) { // a stub hooking a bar (6.3b)
       const [x, y] = pinEnd(p, owner);
