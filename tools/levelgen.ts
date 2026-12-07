@@ -505,7 +505,7 @@ const SLOTS: [title: string, n: number, shape: Shape, closed: number, kind: Kind
   ['Meridian', 9, 'block', 1, 'normal', 0, { pieces: ['bend', 'edge'], allBars: true, setup: 2, diff: [17.5, 20], pool: 12 }],
   ['Gearbox', 10, 'cluster', 1, 'normal', 0, { pieces: ['cage', 'edge'], allBars: true, setup: 2, diff: [18.5, 21], pool: 12 }],
   ['Chain Mail', 8, 'cluster', 1, 'breather', 0, { pieces: ['cage', 'edge'], allBars: true, setup: 1, diff: [15, 17.5], pool: 12 }],
-  ['Pendulum', 10, 'flower', 2, 'normal', 1, { pieces: ['bend', 'cage'], allBars: true, setup: 1, diff: [18, 20.5], pool: 12 }],
+  ['Pendulum', 10, 'flower', 2, 'normal', 1, { pieces: ['bend', 'cage'], allBars: true, setup: 1, diff: [18, 25], pool: 12 }], // blockers add moves: the old 18-20.5 found nothing in 90 min
   ['Labyrinth', 13, 'cluster', 2, 'peak', 0, { setup: 3, diff: [22, 26], pool: 12 }],                  // pure-ring peak (compact: a long chain drew the rings too small)
   ['Constellation', 9, 'nest', 2, 'breather', 0, { pieces: ['edge', 'cage'], allBars: true, setup: 1, diff: [16, 18.5], pool: 12 }],
   ['Knot Garden', 10, 'cluster', 2, 'normal', 0, { pieces: ['cage', 'edge'], allBars: true, setup: 2, diff: [20.5, 24], pool: 12 }],
@@ -515,11 +515,11 @@ const SLOTS: [title: string, n: number, shape: Shape, closed: number, kind: Kind
   // (bolt plus keeper: a chain of slides), vises (bolts at both ends). Goals from reference levels 31-40 (10-16
   // rings, many bars, 2-4 setup moves), capped near 13 rings so boards stay readable on phones. A latch debut,
   // a climb, a pure-ring peak at 36, a bar peak at 39, and a fish picture finale at 40.
-  ['Tide Lock', 9, 'cluster', 1, 'breather', 0, { pieces: ['latch'], allBars: true, setup: 2, diff: [19, 23], pool: 12 }],          // latch debut
+  ['Tide Lock', 9, 'cluster', 1, 'breather', 0, { pieces: ['latch'], allBars: true, setup: 2, diff: [22, 24], pool: 12 }],          // latch debut (22+: the 31-35 block must top 26-30)
   ['Reef Gate', 10, 'cluster', 1, 'normal', 0, { pieces: ['latch', 'edge'], allBars: true, setup: 2, diff: [22, 25], pool: 12 }],
   ['Kelp Maze', 10, 'cluster', 1, 'normal', 0, { pieces: ['vise', 'cage'], barsUsed: 3, setup: 2, diff: [21, 26.5], pool: 12 }],  // vise debut (a grid layout put the bolts inside neighbouring rings)
   ['Clam Shell', 10, 'cluster', 2, 'normal', 0, { pieces: ['lock'], barsUsed: 2, setup: 2, diff: [22, 28], pool: 12 }],           // lock debut
-  ['Current', 10, 'flower', 1, 'breather', 0, { pieces: ['latch', 'cage'], allBars: true, setup: 2, diff: [20, 24.5], pool: 12 }],
+  ['Current', 10, 'flower', 1, 'breather', 0, { pieces: ['latch', 'cage'], allBars: true, setup: 2, diff: [23, 25.5], pool: 12 }],
   ['Coral Crown', 13, 'cluster', 2, 'peak', 0, { setup: 3, diff: [24, 33], pool: 12 }],                                             // pure-ring peak
   ['Riptide', 10, 'cluster', 1, 'normal', 0, { pieces: ['lock', 'edge'], barsUsed: 2, setup: 2, diff: [23, 29], pool: 12 }],                    // eased: 11 rings + 3 pieces stalled
   ['Sunken Gears', 10, 'flower', 1, 'breather', 0, { pieces: ['vise', 'latch'], barsUsed: 3, setup: 2, diff: [21, 27], pool: 12 }],
