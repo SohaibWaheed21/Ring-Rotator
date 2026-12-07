@@ -473,7 +473,8 @@ const TUTORIAL: Spec[] = [
 interface Goal { setup?: number; cascade?: number; moves?: number; diff?: [number, number]; pieces?: PieceKind[]; allBars?: boolean; barsUsed?: number; pool?: number; }
 const meets = (r: Rated, g: Goal) => r.setup >= (g.setup ?? 0) && r.cascade >= (g.cascade ?? 0) && r.moves >= (g.moves ?? 0)
   && (!g.diff || (r.difficulty >= g.diff[0] && r.difficulty <= g.diff[1]))
-  && (!g.allBars || (r.level.bars ?? []).every((b) => r.level.meta?.solution?.some((m) => 'bar' in m && m.bar === b.id))) // every bar has a job
+  && (!g.allBars || (r.level.bars ?? []).every((b) => !r.level.pins.some((p) => p.held === b.id) // every bar holding a ring has a job
+    || r.level.meta?.solution?.some((m) => 'bar' in m && m.bar === b.id))) // (a blocker may stay put when the way round it is shorter)
   && new Set(r.level.meta?.solution?.flatMap((m) => ('bar' in m ? [m.bar] : []))).size >= (g.barsUsed ?? 0); // vise, lock: one way out leaves a bolt idle, so count the bars slid instead
 type Kind = 'breather' | 'normal' | 'peak';
 const PICK: Record<Kind, number> = { breather: 0.25, normal: 0.55, peak: 0.85 };
