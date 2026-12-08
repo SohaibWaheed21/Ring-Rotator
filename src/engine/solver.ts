@@ -1,5 +1,5 @@
 // Solver (gameplan 10.3): finds the shortest move list that clears a level, or reports that
-// none exists within a state budget. Used by lint, tests, tools and the dev editor.
+// none exists within a state budget. Used by lint, tests, tools, the dev editor and the off-plan hint (src/engine/hintWorker.ts).
 //
 // Rotation is free, but only a few moves matter in any state:
 //  - turn a ring so its gap is centred on one of its held pins, or between two that fit one gap;
@@ -54,9 +54,11 @@ const keyOf = (s: State) =>
 /**
  * `opts.slack = 0` searches without pin sliding: much faster, and any solution it finds also works
  * with sliding (sliding only adds moves). Lint and the generator use that; replay tests confirm.
+ * `from` starts the search from a mid-game board instead of the level's start (the hint fallback).
  */
-export function solve(level: LevelDef, maxStates = 200_000, opts: EngineOptions = {}): SolveResult {
+export function solve(level: LevelDef, maxStates = 200_000, opts: EngineOptions = {}, from?: State): SolveResult {
   const engine = new Engine(level, opts);
+  if (from) engine.restore(from);
   const start = engine.snapshot();
   const seen = new Set([keyOf(start)]);
   let frontier: { state: State; path: Move[] }[] = [{ state: start, path: [] }];

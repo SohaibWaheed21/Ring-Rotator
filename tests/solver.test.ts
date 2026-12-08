@@ -2,6 +2,8 @@
 // and every solution replayed as real drags must clear the board.
 import { expect, test } from 'vitest';
 import { solve } from '../src/engine/solver';
+import { Engine } from '../src/engine/Engine';
+import { playAll, playMove } from '../src/engine/replay';
 import { G1, G3, replays } from './boards';
 
 test('G1 is one move', () => {
@@ -23,4 +25,13 @@ test('a deadlocked board has no solution', () => {
 
 test('the budget stops the search', () => {
   expect(solve(G3, 2)).toEqual({ solution: null, explored: 2 });
+});
+
+test('a search from a mid-game board finishes the level from there (the hint fallback)', () => {
+  const full = solve(G3).solution!;
+  const engine = new Engine(G3);
+  playMove(engine, full[0]);
+  const rest = solve(G3, 200_000, {}, engine.snapshot()).solution!;
+  expect(rest.length).toBeLessThan(full.length);
+  expect(playAll(engine, rest)).toBe(true);
 });

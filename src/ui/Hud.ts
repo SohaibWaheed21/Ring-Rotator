@@ -49,7 +49,7 @@ export class Hud {
   private readonly breeze: Breeze;
 
   /** `frame`: the decorated screen edges behind the board (index.html), moved by the breeze. */
-  constructor(private readonly root: HTMLElement, frame: HTMLElement) {
+  constructor(private readonly root: HTMLElement, private readonly frame: HTMLElement) {
     // Logo: three interlocked open rings, each slowly turning (outline stroke under a colour stroke).
     const ring = (cx: number, cy: number, c: string, s: string, dir = 'normal') =>
       `<g class="spin" style="--c: var(${c}); --s: ${s}; --dir: ${dir}"><circle class="ol" cx="${cx}" cy="${cy}" r="34"/><circle cx="${cx}" cy="${cy}" r="34"/></g>`;
@@ -68,12 +68,12 @@ export class Hud {
         </div>
       </div>
       <div class="hud">
-        <button class="menu" aria-label="Level select">&#9776;</button>
+        <button class="menu" aria-label="Level select"><span class="ico" aria-hidden="true">&#9776;</span></button>
         <span class="level"></span>
         <span class="score">0</span>
-        <button class="hint-btn" aria-label="Hint"><span aria-hidden="true">&#128161;</span><b class="count"></b></button>
-        <button class="settings-btn" aria-label="Settings">&#9881;</button>
-        <button class="restart" aria-label="Restart level">&#8635;</button>
+        <button class="hint-btn" aria-label="Hint"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a6.5 6.5 0 0 0-3.8 11.8c.6.5 1 1.2 1 2v.7h5.6v-.7c0-.8.4-1.5 1-2A6.5 6.5 0 0 0 12 2.5z" fill="#ffd23f" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9.5 20h5M10.5 22.5h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><b class="count"></b></button>
+        <button class="settings-btn" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 2h4l.6 2.6 1.9.8 2.3-1.4 2.8 2.8-1.4 2.3.8 1.9L22 10v4l-2.6.6-.8 1.9 1.4 2.3-2.8 2.8-2.3-1.4-1.9.8L14 22h-4l-.6-2.6-1.9-.8-2.3 1.4-2.8-2.8 1.4-2.3-.8-1.9L2 14v-4l2.6-.6.8-1.9-1.4-2.3 2.8-2.8 2.3 1.4 1.9-.8zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg></button>
+        <button class="restart" aria-label="Restart level"><span class="ico" aria-hidden="true">&#8635;</span></button>
       </div>
       <!-- the coach sits under every overlay (chapter card, level select, settings) -->
       <span class="coach-hand" aria-hidden="true" hidden>&#128070;</span>
@@ -323,6 +323,13 @@ export class Hud {
     (c.hasNext ? this.nextBtn : $('.replay')).focus();
   }
 
+  /** Screen space (CSS px) the board must stay clear of: the top bar, and on framed themes the decorated edges. */
+  boardInsets(framed: boolean) {
+    const edge = framed ? this.frame.querySelector<HTMLElement>('.left')!.offsetWidth : 12;
+    const bar = this.root.querySelector('.hud')!.getBoundingClientRect().bottom;
+    return { top: Math.max(bar, edge), right: edge, bottom: edge, left: edge };
+  }
+
   /** Hints exist from a certain level on: before that the bulb is hidden. */
   showHintButton(on: boolean) {
     this.root.querySelector<HTMLElement>('.hint-btn')!.hidden = !on;
@@ -344,7 +351,8 @@ export class Hud {
     bubble.style.cssText = '';
     if (text && opts.toHint) { // just below the bulb, its arrow under the bulb's centre
       const b = bulb.getBoundingClientRect();
-      bubble.style.cssText = `top:${b.bottom + 14}px; right:${Math.max(8, innerWidth - b.right - 12)}px; --arrow:${b.width / 2 + Math.max(0, b.right + 12 - innerWidth) + 12}px`;
+      const right = Math.max(8, innerWidth - b.right - 12);
+      bubble.style.cssText = `top:${b.bottom + 14}px; right:${right}px; max-width:${Math.min(420, innerWidth - right - 8)}px; --arrow:${b.width / 2 + Math.max(0, b.right + 12 - innerWidth) + 12}px`; // stays on screen on phones
     }
     hand.hidden = !(text && opts.hand);
     if (text && opts.hand) {

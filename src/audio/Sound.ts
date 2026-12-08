@@ -33,17 +33,28 @@ export class Sound {
   private mood: Mood = 'menu';
   private progress = 0; // share of the board cleared (0..1) while playing
   private shape?: { low: BiquadFilterNode; high: BiquadFilterNode; lowpass: BiquadFilterNode; level: GainNode; duck: GainNode };
+  private unlocked = false;
+  /** Dev readout (main.ts): what the audio is doing, to debug a silent phone. */
+  debug = 'not created';
 
   constructor() {
     document.addEventListener('visibilitychange', () => (document.hidden ? this.pause() : this.resume()));
     const idle = window.requestIdleCallback ?? ((f: () => void) => setTimeout(f, 1000));
     idle(() => this.create());
+    if (import.meta.env.DEV) (window as unknown as { __sound?: Sound }).__sound = this;
   }
 
   /** Call from any user gesture: resumes the audio context (browsers require a gesture). */
   unlock() {
     this.create();
     if (!document.hidden) this.resume();
+    if (this.ctx && !this.unlocked) { // iPhones: a sound started inside the gesture unlocks audio for good (a silent one will do)
+      this.unlocked = true;
+      const src = this.ctx.createBufferSource();
+      src.buffer = this.ctx.createBuffer(1, 1, this.ctx.sampleRate);
+      src.connect(this.ctx.destination);
+      src.start();
+    }
   }
 
   /** The audio context and its fixed parts; starts suspended until a gesture resumes it. */
@@ -52,6 +63,7 @@ export class Sound {
       const Ctx = window.AudioContext ?? (window as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
       if (!Ctx) return; // no Web Audio: play silently
       this.ctx = new Ctx();
+      this.debug = 'loading music';
       this.sfx = this.gain(this.ctx.destination, this.sfxOn ? SFX_VOLUME : 0);
       this.music = this.gain(this.ctx.destination, this.musicOn ? MUSIC_VOLUME : 0);
       this.noiseBuf = this.ctx.createBuffer(1, this.ctx.sampleRate, this.ctx.sampleRate);
@@ -100,7 +112,8 @@ export class Sound {
   }
 
   resume() {
-    if (this.ctx?.state === 'suspended') void this.ctx.resume();
+    // not only 'suspended': Safari also has 'interrupted' (after a call, Siri, or the screen locking)
+    if (this.ctx && this.ctx.state !== 'running') this.ctx.resume().catch((e) => (this.debug = `resume failed: ${e}`));
   }
 
   play(name: Sfx) {
@@ -222,7 +235,8 @@ export class Sound {
       src.loop = true;
       src.connect(low);
       src.start();
-    } catch { /* no music (offline, or the browser cannot decode it): effects still play */ }
+      this.debug = 'music playing';
+    } catch (e) { this.debug = `no music: ${e}`; /* offline, or the browser cannot decode it: effects still play */ }
   }
 
   /** Set the music's filters and level for the current theme, mood and progress (smoothly). */

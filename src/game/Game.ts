@@ -2,7 +2,7 @@
 // RotationController, go to engine.rotateBy(), and the returned events fan out to the
 // renderer (BoardView), Score, the HUD and the platform adapter. Nothing else connects layers.
 import { Engine, distToBar } from '../engine/Engine';
-import type { LevelDef, MoveResult } from '../engine/types';
+import type { LevelDef, Move, MoveResult } from '../engine/types';
 import type { SceneManager } from '../render/SceneManager';
 import { BoardView } from '../render/BoardView';
 import { Effects } from '../render/Effects';
@@ -21,10 +21,13 @@ import { angDelta } from '../engine/angles';
 const TICK_ANGLE = 0.22; // radians of turning per tick sound
 const TICK_SLIDE = 18;   // world units of rod sliding per tick sound
 const BUZZ_GAP_MS = 250; // a locked ring reports on every drag step; buzz once, not continuously
-const VIEW_MARGIN = 1.2; // room around the board for the HUD and departing rings
-const FRAMED_MARGIN = 1.35; // themes with decorated edges (bushes, ice) take about a tenth of each side
+const VIEW_MARGIN = 1.03; // a little room around the board, inside the space the top bar and frame leave (every pixel counts on phones)
 const HINTS_FROM = 4;    // level index (0-based) from which the hint button shows: level 5
+const HINT_SEARCH_MS = 8000; // longest the off-plan hint search may run before giving up
 const SWIPE_PX = 70;     // how far the tutorial hand swipes
+
+/** The board's state as text, to tell whether it changed. */
+const boardKey = (e: Engine) => JSON.stringify([e.state.gapAngle, e.state.offset, [...e.state.present]]);
 
 export class Game {
   private index = 0;
@@ -91,8 +94,8 @@ export class Game {
     hud.onButton = () => this.sound.play('click');
     hud.onGust = (kind) => this.sound.gust(kind);
     this.sound.setEnabled(save.settings.sound, save.settings.music);
-    addEventListener('pointerdown', () => this.sound.unlock(), true); // browsers allow audio only after a gesture
-    addEventListener('keydown', () => this.sound.unlock(), true);
+    // Browsers allow audio only after a gesture; on phones a touch counts only when the finger lifts (pointerup/touchend), not on pointerdown.
+    for (const type of ['pointerdown', 'pointerup', 'touchend', 'keydown']) addEventListener(type, () => this.sound.unlock(), true);
     hud.onReset = () => {
       save.resetProgress();
       hud.setHints(save.hints);
@@ -169,7 +172,7 @@ export class Game {
     this.hud.setScore(0, true);
     this.hud.setHints(this.save.hints);
     this.hud.hideComplete();
-    this.fitView(level, theme.frame ? FRAMED_MARGIN : VIEW_MARGIN);
+    this.fitView(level, !!theme.frame);
     this.sound.setMood('play');
     this.hud.showHintButton(index >= HINTS_FROM);
     this.coachLevel(index, level);
@@ -241,17 +244,37 @@ export class Game {
   }
 
   /** Show the next useful move; costs a hint only when one is found. Out of hints: offer an ad. */
-  private hint() {
-    if (!this.board || this.engine.isComplete()) return;
+  private async hint() {
+    if (!this.board || this.engine.isComplete() || this.hintSearch) return;
     if (this.hintCoach) this.endHintCoach();
     if (this.save.hints < 1) return this.hud.showAdOffer();
-    const move = nextHint(this.engine, this.level.meta?.solution ?? []);
+    const move = nextHint(this.engine, this.level.meta?.solution ?? []) ?? (await this.searchHint());
+    if (move === undefined) return; // the board changed while searching: that hint is stale
     if (!move) return this.hud.toast('No hint from here. Try restarting!');
     this.save.useHint();
     this.hud.setHints(this.save.hints);
-    this.board.hint(move);
+    this.board!.hint(move);
     this.sound.play('hint');
     this.hud.toast('bar' in move ? 'Slide the glowing rod' : 'Turn the glowing ring until its gap reaches the circle');
+  }
+
+  private hintSearch: Worker | null = null;
+
+  /** Off the stored plan: search from the board as it is, in a worker. null = none in time, undefined = board changed meanwhile. */
+  private searchHint(): Promise<Move | null | undefined> {
+    this.hud.toast('Thinking…');
+    const engine = this.engine, key = boardKey(engine);
+    const worker = (this.hintSearch = new Worker(new URL('../engine/hintWorker.ts', import.meta.url), { type: 'module' }));
+    return new Promise<Move | null>((done) => {
+      const timer = setTimeout(() => done(null), HINT_SEARCH_MS);
+      worker.onmessage = (e) => { clearTimeout(timer); done(e.data); };
+      worker.onerror = () => { clearTimeout(timer); done(null); };
+      worker.postMessage({ level: this.level, state: engine.snapshot() });
+    }).then((move) => {
+      worker.terminate();
+      this.hintSearch = null;
+      return engine === this.engine && boardKey(engine) === key && !engine.isComplete() ? move : undefined;
+    });
   }
 
   /**
@@ -270,8 +293,9 @@ export class Game {
       const def = this.engine.rings.get(first.ring)!, a = this.engine.state.gapAngle[first.ring] + Math.PI / 2; // a quarter turn from the gap: on the tube, clear of the target marker
       const turn = Math.sign(angDelta(this.engine.state.gapAngle[first.ring], first.gapAngle)) || 1;
       // shortcut: the hand is placed once; after a window resize it points beside the ring until the player grabs it
-      const [x, y] = this.view.toScreen(def.cx + def.r * Math.cos(a), def.cy + def.r * Math.sin(a));
-      this.hud.coach('Drag the glowing ring to turn it', { hand: { x, y, dx: -turn * Math.sin(a) * SWIPE_PX, dy: -turn * Math.cos(a) * SWIPE_PX } }); // along the tube (screen y is down)
+      const at = (t: number) => this.view.toScreen(def.cx + def.r * Math.cos(t), def.cy + def.r * Math.sin(t));
+      const [x, y] = at(a), [x2, y2] = at(a + turn * 0.2), len = Math.hypot(x2 - x, y2 - y) || 1; // along the tube, on screen (the view may be turned)
+      this.hud.coach('Drag the glowing ring to turn it', { hand: { x, y, dx: ((x2 - x) / len) * SWIPE_PX, dy: ((y2 - y) / len) * SWIPE_PX } });
     } else if (index >= HINTS_FROM && !this.save.hasSeen('hints')) {
       this.hintCoach = true;
       this.hud.coach('Stuck? Tap the bulb for a hint. Finishing levels earns more!', { toHint: true });
@@ -280,8 +304,8 @@ export class Game {
 
   /** A ring broke at world (x, y) with radius r: hand the HUD its spot on screen for the sky's cloud poof. */
   private poof(x: number, y: number, r: number) {
-    const [sx, sy] = this.view.toScreen(x, y), [ex] = this.view.toScreen(x + r, y);
-    this.hud.poof(sx, sy, Math.abs(ex - sx));
+    const [sx, sy] = this.view.toScreen(x, y), [ex, ey] = this.view.toScreen(x + r, y);
+    this.hud.poof(sx, sy, Math.hypot(ex - sx, ey - sy));
   }
 
   private tutorialGrab(id: string) {
@@ -304,10 +328,10 @@ export class Game {
     navigator.vibrate?.(ms);
   }
 
-  private fitView({ rings, bars = [] }: LevelDef, margin: number) {
+  private fitView({ rings, bars = [] }: LevelDef, framed: boolean) {
     const xs = [...rings.flatMap((r) => [r.cx - r.r - r.tube, r.cx + r.r + r.tube]), ...bars.flatMap((b) => b.points.map((p) => p[0]))];
     const ys = [...rings.flatMap((r) => [r.cy - r.r - r.tube, r.cy + r.r + r.tube]), ...bars.flatMap((b) => b.points.map((p) => p[1]))];
     const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
-    this.view.fit((minX + maxX) / 2, (minY + maxY) / 2, (Math.max(maxX - minX, maxY - minY) / 2) * margin);
+    this.view.fit((minX + maxX) / 2, (minY + maxY) / 2, ((maxX - minX) / 2) * VIEW_MARGIN, ((maxY - minY) / 2) * VIEW_MARGIN, () => this.hud.boardInsets(framed));
   }
 }

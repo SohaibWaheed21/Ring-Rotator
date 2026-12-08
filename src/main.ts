@@ -11,7 +11,17 @@ import { LEVELS } from './levels/registry';
 import { SaveManager } from './storage/SaveManager';
 
 document.title = GAME_TITLE;
-const view = new SceneManager(document.querySelector<HTMLCanvasElement>('#game')!);
+const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
+const view = new SceneManager(canvas);
+// Phones: holding a ring must never select the page (it turned blue on iPhones) or open a menu. CSS alone
+// does not stop iOS, nor did blocking touches on the canvas only. Block every touch except on the HTML
+// layer's buttons and panels (#ui only receives touches where it opts in), which need their clicks;
+// drags still arrive as pointer events.
+document.addEventListener('touchstart', (e) => { if (!(e.target as Element).closest?.('#ui')) e.preventDefault(); }, { passive: false });
+document.addEventListener('selectstart', (e) => e.preventDefault());
+document.addEventListener('contextmenu', (e) => e.preventDefault());
+// Chrome on iOS still starts a selection on a long press; drop it the moment it appears.
+document.addEventListener('selectionchange', () => { const s = getSelection(); if (s?.rangeCount) s.removeAllRanges(); });
 
 const platform = new LocalAdapter();
 platform.initialize().then(() => {
@@ -23,8 +33,11 @@ platform.initialize().then(() => {
 });
 
 if (import.meta.env.DEV) {
-  // Dev-only FPS readout (removed from production builds).
+  // Dev-only FPS and audio readout (removed from production builds).
   const fps = document.body.appendChild(document.createElement('div'));
   fps.style.cssText = 'position:fixed;bottom:8px;left:8px;color:#8fb;font:12px monospace;pointer-events:none';
-  setInterval(() => (fps.textContent = `${view.engine.getFps().toFixed(0)} fps`), 500);
+  let touched = '-'; // where the last touch landed and what got selected (to chase the iPhone long-press selection)
+  document.addEventListener('touchstart', (e) => { const t = e.target as Element; touched = `${t.tagName.toLowerCase()}${t.className ? '.' + String(t.className).split(' ')[0] : ''}`; }, true);
+  const sound = () => (window as unknown as { __sound?: { debug: string; ctx?: AudioContext } }).__sound;
+  setInterval(() => (fps.textContent = `${view.engine.getFps().toFixed(0)} fps · audio ${sound()?.ctx?.state ?? 'none'} · ${sound()?.debug} · touch ${touched} · sel ${String(getSelection()).length}`), 500);
 }
