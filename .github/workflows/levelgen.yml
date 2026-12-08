@@ -1,10 +1,14 @@
 # Level generation in the cloud: one job per level, all at once (a laptop does 4 at a time).
-# Push to the `levelgen` branch (or run it by hand) and download the boards with `gh run download`.
+# Start it by hand: gh workflow run levelgen -f levels="[35, 40]"
+# then download the boards with `gh run download <run id>` and copy them into src/levels.
 name: levelgen
 on:
-  push:
-    branches: [levelgen]
   workflow_dispatch:
+    inputs:
+      levels:
+        description: Level numbers to generate, as a JSON list
+        required: true
+        default: '[35, 40]'
 jobs:
   level:
     runs-on: ubuntu-latest
@@ -12,7 +16,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        level: [35, 40]
+        level: ${{ fromJSON(inputs.levels) }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4

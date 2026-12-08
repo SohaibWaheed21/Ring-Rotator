@@ -10,7 +10,7 @@
       "r": 80,
       "tube": 12,
       "gapHalf": 0.91,
-      "gapAngle": 3.6652,
+      "gapAngle": 1.0472,
       "color": "c1"
     },
     {
@@ -50,7 +50,7 @@
       "r": 80,
       "tube": 12,
       "gapHalf": 0.91,
-      "gapAngle": 1.0472,
+      "gapAngle": 2.0944,
       "color": "c5"
     },
     {
@@ -60,7 +60,7 @@
       "r": 80,
       "tube": 12,
       "gapHalf": 0.91,
-      "gapAngle": 4.7124,
+      "gapAngle": 4.1888,
       "color": "c5"
     },
     {
@@ -70,7 +70,7 @@
       "r": 80,
       "tube": 12,
       "gapHalf": 0.91,
-      "gapAngle": 4.7124,
+      "gapAngle": 5.236,
       "color": "c1"
     },
     {
@@ -106,11 +106,35 @@
   ],
   "pins": [
     {
-      "id": "pga",
-      "owner": "g",
+      "id": "pba",
+      "owner": "b",
       "held": "a",
       "halfWidth": 0.12,
-      "attach": 3.6652,
+      "attach": 3.1416,
+      "len": 45
+    },
+    {
+      "id": "pbc",
+      "owner": "b",
+      "held": "c",
+      "halfWidth": 0.12,
+      "attach": 2.0944,
+      "len": 45
+    },
+    {
+      "id": "pcd",
+      "owner": "c",
+      "held": "d",
+      "halfWidth": 0.12,
+      "attach": 2.0944,
+      "len": 45
+    },
+    {
+      "id": "pae",
+      "owner": "a",
+      "held": "e",
+      "halfWidth": 0.12,
+      "attach": 2.0944,
       "len": 45
     },
     {
@@ -122,75 +146,67 @@
       "len": 45
     },
     {
-      "id": "pac",
-      "owner": "a",
-      "held": "c",
-      "halfWidth": 0.12,
-      "attach": 3.6652,
-      "len": 45
-    },
-    {
-      "id": "paf",
-      "owner": "a",
-      "held": "f",
-      "halfWidth": 0.12,
-      "attach": 0.5236,
-      "len": 45
-    },
-    {
-      "id": "pad",
-      "owner": "a",
-      "held": "d",
-      "halfWidth": 0.12,
-      "attach": 4.7124,
-      "len": 45
-    },
-    {
-      "id": "pfe",
+      "id": "pfg",
       "owner": "f",
-      "held": "e",
-      "halfWidth": 0.12,
-      "attach": 3.6652,
-      "len": 45
-    },
-    {
-      "id": "peh",
-      "owner": "e",
-      "held": "h",
+      "held": "g",
       "halfWidth": 0.12,
       "attach": 2.0944,
       "len": 45
     },
     {
-      "id": "pih",
-      "owner": "i",
-      "held": "h",
+      "id": "phe",
+      "owner": "h",
+      "held": "e",
+      "halfWidth": 0.12,
+      "attach": 1.0472,
+      "len": 45
+    },
+    {
+      "id": "phj",
+      "owner": "h",
+      "held": "j",
+      "halfWidth": 0.12,
+      "attach": 5.236,
+      "len": 45
+    },
+    {
+      "id": "phi",
+      "owner": "h",
+      "held": "i",
       "halfWidth": 0.12,
       "attach": 3.1416,
       "len": 45
     },
     {
-      "id": "pjh",
-      "owner": "j",
-      "held": "h",
-      "halfWidth": 0.12,
-      "attach": 3.1416,
-      "len": 45
-    },
-    {
-      "id": "pba",
-      "owner": "b",
+      "id": "pda",
+      "owner": "d",
       "held": "a",
       "halfWidth": 0.12,
+      "attach": 2.618,
+      "len": 45
+    },
+    {
+      "id": "pag",
+      "owner": "a",
+      "held": "g",
+      "halfWidth": 0.12,
+      "attach": 4.1888,
+      "len": 45
+    },
+    {
+      "id": "pef",
+      "owner": "e",
+      "held": "f",
+      "halfWidth": 0.12,
       "attach": 3.1416,
       "len": 45
     },
     {
-      "id": "pdS1",
-      "owner": "d",
+      "id": "peS1",
+      "owner": "e",
       "held": "S1",
       "halfWidth": 0.12,
-      "attach": 3.6652,
+      "attach": 5.236,
       "len": 26
     },
     {
@@ -198,7 +214,7 @@
       "owner": "a",
       "held": "S4",
       "halfWidth": 0.12,
-      "attach": 5.7596,
+      "attach": 3.1416,
       "len": 26
     }
   ],
@@ -206,118 +222,114 @@
     {
       "id": "S1",
       "width": 6,
-      "axis": 1.5708,
+      "axis": 2.618,
       "color": "rod",
       "points": [
         [
-          3.5,
-          103.9375
+          -88.2625,
+          54.9998
         ],
         [
-          3.5,
-          277.2314
+          -226.618,
+          134.8794
         ]
       ],
       "clamps": [
         [
-          3.5,
-          190.5845
+          -157.4402,
+          94.9396
         ]
       ]
     },
     {
       "id": "S2",
       "width": 6,
-      "axis": 1.5708,
+      "axis": 2.618,
       "color": "rod",
       "points": [
         [
-          3.5,
-          303.2314
+          -249.1346,
+          147.8794
         ],
         [
-          3.5,
-          363.2314
+          -301.0962,
+          177.8794
         ]
       ],
       "clamps": [
         [
-          3.5,
-          333.2314
+          -275.1154,
+          162.8794
         ]
       ]
     },
     {
       "id": "S3",
       "width": 6,
-      "axis": 0,
+      "axis": 1.0472,
       "color": "rod",
       "points": [
         [
-          -66.5,
-          389.2314
+          -358.6128,
+          130.2576
         ],
         [
-          73.5,
-          389.2314
+          -288.6128,
+          251.5012
         ]
       ],
       "clamps": [
         [
-          3.5,
-          389.2314
+          -323.6128,
+          190.8794
         ]
       ]
     },
     {
       "id": "S4",
       "width": 6,
-      "axis": 4.7124,
+      "axis": 5.7596,
       "color": "rod",
       "points": [
         [
-          -106,
-          73.5977
+          -116.7375,
+          -54.9998
         ],
         [
-          -106,
-          -73.5977
+          10.7375,
+          -128.5976
         ]
       ],
       "clamps": [
         [
-          -106,
-          0
+          -53,
+          -91.7987
         ]
       ]
     }
   ],
   "meta": {
-    "difficulty": 27.1,
+    "difficulty": 27.4,
     "solution": [
       {
-        "ring": "c",
-        "gapAngle": 4.1888
-      },
-      {
-        "ring": "h",
-        "gapAngle": 6.2832
-      },
-      {
-        "ring": "e",
-        "gapAngle": 5.236
+        "ring": "g",
+        "gapAngle": 3.1416
       },
       {
         "ring": "f",
-        "gapAngle": 1.0472
-      },
-      {
-        "ring": "h",
         "gapAngle": 2.0944
       },
       {
-        "ring": "h",
-        "gapAngle": 4.1888
+        "ring": "g",
+        "gapAngle": 1.5708
+      },
+      {
+        "ring": "i",
+        "gapAngle": 5.236
+      },
+      {
+        "ring": "j",
+        "gapAngle": 1.0472
       },
       {
         "bar": "S3",
@@ -325,15 +337,15 @@
       },
       {
         "bar": "S2",
-        "offset": 36
+        "offset": 40
       },
       {
         "bar": "S1",
-        "offset": 96
+        "offset": 88
       },
       {
-        "ring": "d",
-        "gapAngle": 5.236
+        "ring": "e",
+        "gapAngle": 0.1731
       },
       {
         "bar": "S4",
@@ -341,19 +353,24 @@
       },
       {
         "ring": "a",
-        "gapAngle": 4.4276
+        "gapAngle": 1.8096,
+        "turn": 0.7624
       },
       {
-        "ring": "g",
-        "gapAngle": 1.0472
+        "ring": "e",
+        "gapAngle": 3.1416
+      },
+      {
+        "ring": "d",
+        "gapAngle": 6.2832
       },
       {
         "ring": "a",
-        "gapAngle": 5.4748
+        "gapAngle": 6.2832
       },
       {
-        "ring": "b",
-        "gapAngle": 0.5
+        "ring": "c",
+        "gapAngle": 5.236
       }
     ]
   }
