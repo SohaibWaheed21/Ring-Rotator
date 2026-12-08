@@ -234,6 +234,8 @@ export class Game {
         unlocked: hasNext && (this.index + 1) % CHAPTER === 0 ? `Chapter ${(this.index + 1) / CHAPTER + 1}` : undefined,
         hints,
         colors: ['c1', 'c2', 'c3', 'c4', 'c5'].map((k) => theme.colors[k]),
+        step: this.index % CHAPTER,
+        steps: CHAPTER,
       });
     }
   }

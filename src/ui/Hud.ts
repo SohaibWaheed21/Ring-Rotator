@@ -1,5 +1,5 @@
 // Hud: the HTML layer over the canvas. Main menu (title, play, levels, settings), top bar (level
-// select, level name, score, hint, settings, restart), the tutorial coach (speech bubble and pointing hand), the hint ad offer, the chapter title card, the settings panel, the level select (chapters of ten) and the level-complete overlay. Game calls
+// select, level name, score, hint, settings, restart), the tutorial coach (speech bubble and pointing hand), the hint ad offer, the chapter title card, the settings panel, the level select (chapters of ten) and the level-complete overlay (chapter steps, Next fills and moves on by itself). Game calls
 // its setters and listens through the on* callbacks. Styles in ui.css, colours from the theme.
 import { CHAPTER, skyAt, themeFor, type Theme } from '../render/palette';
 import { GAME_TITLE } from '../config';
@@ -83,6 +83,7 @@ export class Hud {
         <div class="panel">
           <h2></h2>
           <p class="level-name"></p>
+          <div class="steps" aria-hidden="true"></div>
           <p class="final"><span class="points">0</span><span class="unit">points</span></p>
           <p class="badge"></p>
           <p class="chapter-note"></p>
@@ -141,6 +142,12 @@ export class Hud {
     $('.to-levels-2').onclick = () => this.onLevels();
     this.nextBtn = $('.next') as HTMLButtonElement;
     this.nextBtn.onclick = () => this.onNext();
+    // Auto-advance: Next fills like a loading bar, then moves on by itself. Choosing anything else stops it.
+    this.nextBtn.addEventListener('animationend', (e) => { if (e.animationName === 'autofill' && this.nextBtn.classList.contains('auto')) this.onNext(); });
+    const stop = (e: Event) => { if (!this.nextBtn.contains(e.target as Node)) this.nextBtn.classList.remove('auto'); };
+    this.overlay.addEventListener('pointerdown', stop);
+    this.overlay.addEventListener('keydown', stop);
+    document.addEventListener('visibilitychange', () => this.nextBtn.classList.toggle('paused', document.hidden)); // not while the tab is away
     this.levels = $('.levels');
     this.menu = $('.menu.overlay');
     $('.hud .menu').onclick = () => this.onLevels();
@@ -296,7 +303,7 @@ export class Hud {
    * The level-complete celebration. `best` is the best score before this run; `unlocked` names a
    * chapter this win opens (finishing a chapter's last level), if any; `hints` is how many it earned.
    */
-  showComplete(c: { level: string; score: number; best: number; hasNext: boolean; unlocked?: string; hints: number; colors: string[] }) {
+  showComplete(c: { level: string; score: number; best: number; hasNext: boolean; unlocked?: string; hints: number; colors: string[]; step: number; steps: number }) {
     const $ = (sel: string) => this.overlay.querySelector<HTMLElement>(sel)!;
     $('h2').textContent = c.hasNext ? CHEERS[Math.floor(Math.random() * CHEERS.length)] : 'You finished every level!';
     $('.level-name').textContent = c.level;
@@ -304,6 +311,12 @@ export class Hud {
     $('.badge').classList.toggle('new', c.score > c.best);
     $('.chapter-note').textContent = [c.unlocked && `${c.unlocked} unlocked!`, c.hints && `+${c.hints} hint \u{1F4A1}`].filter(Boolean).join(' \u00b7 ');
     this.nextBtn.hidden = !c.hasNext;
+    // The chapter's levels as steps: done ones filled, this one popping in, the next one pulsing.
+    $('.steps').innerHTML = Array.from({ length: c.steps }, (_, i) =>
+      `<i class="${i < c.step ? 'done' : i === c.step ? 'done now' : i === c.step + 1 ? 'up-next' : ''}"></i>`).join('');
+    this.nextBtn.classList.remove('auto');
+    void this.nextBtn.offsetWidth; // restart the fill
+    this.nextBtn.classList.toggle('auto', c.hasNext);
     this.overlay.hidden = false;
     countUp($('.points'), c.score);
     burstConfetti($('.confetti'), c.colors);
@@ -379,6 +392,7 @@ export class Hud {
   }
 
   hideComplete() {
+    this.nextBtn.classList.remove('auto');
     this.overlay.hidden = true;
   }
 }

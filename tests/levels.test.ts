@@ -6,6 +6,7 @@ import { Score } from '../src/game/Score';
 import type { LevelDef } from '../src/engine/types';
 import { replays } from './boards';
 import { LEVELS } from '../src/levels/registry';
+import { freeBars } from '../tools/levelgen';
 
 const levels = Object.entries(import.meta.glob<LevelDef>('../src/levels/*.json', { eager: true, import: 'default' }));
 
@@ -34,6 +35,10 @@ test('board variants of a level have similar difficulty', () => {
 
 test('every level with a rod needs it slid: its solution moves a bar', () => {
   for (const [file, level] of levels) if (level.bars?.length) expect(level.meta!.solution!.some((m) => 'bar' in m), file).toBe(true);
+});
+
+test('no bar holding a ring slides straight off on move one', () => {
+  for (const [file, level] of levels) expect(freeBars(level), file).toEqual([]);
 });
 
 test('score: cascades pay more', () => {
