@@ -192,12 +192,18 @@ export class Hud {
     }
     // Fullscreen, where the browser allows it (not iPhones, nor frames that forbid it): the icon flips to "leave" while on.
     const full = $('.fullscreen-btn');
-    full.hidden = !document.fullscreenEnabled;
     full.onclick = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
-    document.addEventListener('fullscreenchange', () => {
-      full.classList.toggle('on', !!document.fullscreenElement);
-      full.setAttribute('aria-label', document.fullscreenElement ? 'Leave fullscreen' : 'Fullscreen');
-    });
+    // Fullscreen started outside the game (itch.io's corner button, F11): the game cannot leave it (the browser refuses), so the button hides until it ends.
+    const outside = matchMedia('(display-mode: fullscreen)');
+    const sync = () => {
+      const on = !!document.fullscreenElement;
+      full.hidden = !document.fullscreenEnabled || (outside.matches && !on);
+      full.classList.toggle('on', on);
+      full.setAttribute('aria-label', on ? 'Leave fullscreen' : 'Fullscreen');
+    };
+    document.addEventListener('fullscreenchange', sync);
+    outside.addEventListener('change', sync);
+    sync();
     $('.coach').onclick = () => this.onCoachTap();
     const offer = $('.ad-offer');
     $('.no-ad').onclick = () => (offer.hidden = true);
