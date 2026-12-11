@@ -27,6 +27,8 @@ interface RingView { mesh: Mesh; mat: StandardMaterial; shakeAt: number; popAt?:
 
 const SLIDE_TIME = 0.3;   // seconds a freed ring takes to slide off its pins
 const REST_TIME = 0.15;   // seconds it rests, free, before it shatters
+const SWELL_TIME = 0.14;  // then it swells a little (the break's wind-up), so the burst grows out of it instead of popping
+const SWELL = 0.1;        // by this share of its size
 const SHAKE_TIME = 0.35;  // seconds
 const SHAKE_ANGLE = 0.06; // radians
 const PIN_SHARDS = 8;      // pieces in a breaking pin's burst
@@ -151,7 +153,8 @@ export class BoardView {
     this.hinted = { id, until: sticky ? Infinity : performance.now() / 1000 + HINT_TIME, marker, sticky };
   }
 
-  private endHint() {
+  /** Take the hint marker and glow away. */
+  endHint() {
     const h = this.hinted;
     if (!h) return;
     this.hinted = undefined;
@@ -193,10 +196,13 @@ export class BoardView {
         r.mesh.position.set(x + ux * dist * e, y + uy * dist * e, 0);
       });
     }
-    if (!inPlace) await this.fx.animate(REST_TIME);
+    if (!inPlace) {
+      await this.fx.animate(REST_TIME);
+      if (!r.mesh.isDisposed()) await this.fx.animate(SWELL_TIME, (k) => r.mesh.scaling.setAll(1 + SWELL * Math.sin((k * Math.PI) / 2)));
+    }
     if (r.mesh.isDisposed()) return; // board was restarted mid-animation
     onBreak({ x: r.mesh.position.x, y: r.mesh.position.y, r: def.r });
-    this.fx.shatter(def.color, r.mesh.position.x, r.mesh.position.y, def.r, def.tube, gap, def.gapHalf);
+    this.fx.shatter(def.color, r.mesh.position.x, r.mesh.position.y, def.r * r.mesh.scaling.x, def.tube, gap, def.gapHalf);
     for (const p of this.engine.pins) { // its own shackles (stub and clip are part of it) shatter with it
       const clip = p.owner === id && this.pins.get(p.id)?.getChildMeshes().find((m) => m.name === 'collar');
       if (!clip) continue;

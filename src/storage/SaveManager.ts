@@ -14,6 +14,7 @@ export interface SaveData {
   hints?: number;                // hints in stock; missing means a new player (START_HINTS)
   seen?: string[];               // one-time tutorials already shown (e.g. 'hints')
   bombs?: number;                // bombs in stock (from level 10: one as a gift, more from rewarded ads)
+  times?: Record<string, number>; // fastest solve per level id, in ms
 }
 
 const DEFAULT_SETTINGS: Settings = { sound: true, music: true, vibration: true };
@@ -35,6 +36,11 @@ export class SaveManager {
 
   best(id: string) {
     return this.data.best[id] ?? 0;
+  }
+
+  /** Fastest solve of a level in ms, if it was ever timed. */
+  bestTime(id: string): number | undefined {
+    return this.data.times?.[id];
   }
 
   /** Index of the first level not yet completed (or the last level if all are done). */
@@ -107,7 +113,7 @@ export class SaveManager {
   }
 
   /** Record a win; returns what it earned: a hint per HINT_EVERY and a bomb per BOMB_EVERY levels finished for the first time. */
-  complete(id: string, score: number) {
+  complete(id: string, score: number, ms?: number) {
     const first = !this.isCompleted(id);
     if (first) this.data.completed.push(id);
     const n = this.data.completed.length;
@@ -115,6 +121,7 @@ export class SaveManager {
     this.data.hints = this.hints + hints;
     this.data.bombs = this.bombs + bombs;
     this.data.best[id] = Math.max(this.best(id), score);
+    if (ms !== undefined) this.data.times = { ...this.data.times, [id]: Math.min(this.bestTime(id) ?? Infinity, ms) };
     this.write();
     return { hints, bombs };
   }

@@ -49,6 +49,7 @@ const PIECES: Record<Theme['finish'], Piece[]> = {
   ],
 };
 const GRAVITY = 700;       // world units / s^2, pulls shards down the screen
+const DRAG = 2.4;          // air resistance per second: shards burst out fast and ease off, instead of flying at one speed
 export const SHATTER_TIME = 1.0;
 const SHARD_HULL = 0.18;   // the dark edge: each shard drawn again this much bigger, inside out (an "inverted hull"),
                            // much cheaper than the outline renderer, which dropped frames with many thin-instanced shards
@@ -110,7 +111,7 @@ export class Effects {
       const set = this.shardSet(piece.key ?? color);
       if (set.list.length >= MAX_SHARDS) continue;
       const [x, y, dx, dy] = place();
-      const out = 160 + Math.random() * 240;
+      const out = 220 + Math.random() * 220;
       set.list.push({
         pos: new Vector3(x, y, 0),
         vel: new Vector3(out * dx + (Math.random() - 0.5) * 120, out * dy + 80, -100 * Math.random()),
@@ -198,13 +199,14 @@ export class Effects {
           list.pop();
           continue;
         }
+        s.vel.scaleInPlace(Math.max(0, 1 - DRAG * dt));
         s.vel.y -= GRAVITY * dt;
         s.pos.addInPlace(S.copyFrom(s.vel).scaleInPlace(dt));
         s.angle += s.spin * dt;
       }
       list.forEach((s, i) => {
         const k = s.life / s.ttl;
-        const size = s.size * (1 - k ** 4); // full size most of the way, then shrink away
+        const f = Math.min(1, Math.max(0, (k - 0.45) / 0.55)), size = s.size * (1 - f * f * (3 - 2 * f)); // full size, then a smooth shrink over the last half
         Matrix.ComposeToRef(S.copyFrom(s.shape).scaleInPlace(size), Quaternion.RotationAxisToRef(s.axis, s.angle, Q), s.pos, M);
         M.copyToArray(buf, i * 16);
       });

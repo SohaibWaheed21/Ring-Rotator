@@ -27,6 +27,17 @@ const memory = () => {
 };
 const ids = ['o-001', 'o-002', 'o-003'];
 
+test('progress: the fastest solve time is kept, and survives a reload', () => {
+  const store = memory();
+  const s = new SaveManager(store);
+  s.complete('o-001', 300);
+  expect(s.bestTime('o-001')).toBeUndefined(); // untimed wins record no time
+  s.complete('o-001', 300, 42000);
+  s.complete('o-001', 300, 50000); // a slower replay keeps the best
+  s.complete('o-001', 300, 31000);
+  expect(new SaveManager(store).bestTime('o-001')).toBe(31000);
+});
+
 test('progress: resume, unlock, best score, and it survives a reload', () => {
   const store = memory();
   const s = new SaveManager(store);

@@ -25,6 +25,9 @@ const CARD_MS = 2400; // how long a chapter title card stays before fading out /
 /** One tile in the level select. */
 export interface LevelTile { title: string; done: boolean; unlocked: boolean; }
 
+/** A solve time as m:ss. */
+const clockText = (ms: number) => { const s = Math.round(ms / 1000); return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`; };
+
 /** Play a one-shot CSS animation class again from the start. */
 function restart(el: HTMLElement, cls: string) {
   el.classList.remove(cls);
@@ -110,6 +113,7 @@ export class Hud {
           <div class="steps" aria-hidden="true"></div>
           <p class="final"><span class="points">0</span><span class="unit">points</span></p>
           <p class="badge"></p>
+          <p class="time"></p>
           <p class="chapter-note"></p>
           <div class="actions">
             <button class="to-levels-2" aria-label="Level select">&#9776;</button>
@@ -350,12 +354,15 @@ export class Hud {
    * The level-complete celebration. `best` is the best score before this run; `unlocked` names a
    * chapter this win opens (finishing a chapter's last level), if any; `hints` and `bombs` are how many it earned.
    */
-  showComplete(c: { level: string; score: number; best: number; hasNext: boolean; unlocked?: string; hints: number; bombs: number; colors: string[]; step: number; steps: number }) {
+  showComplete(c: { level: string; score: number; best: number; time: number; bestTime?: number; hasNext: boolean; unlocked?: string; hints: number; bombs: number; colors: string[]; step: number; steps: number }) {
     const $ = (sel: string) => this.overlay.querySelector<HTMLElement>(sel)!;
     $('h2').textContent = c.hasNext ? CHEERS[Math.floor(Math.random() * CHEERS.length)] : 'You finished every level!';
     $('.level-name').textContent = c.level;
     $('.badge').textContent = c.score > c.best ? 'New best!' : `Best ${c.best}`;
     $('.badge').classList.toggle('new', c.score > c.best);
+    const faster = c.bestTime !== undefined && c.time < c.bestTime;
+    $('.time').textContent = `⏱ ${clockText(c.time)}` + (faster ? ' · New best time!' : c.bestTime !== undefined ? ` · Best ${clockText(c.bestTime)}` : '');
+    $('.time').classList.toggle('new', faster);
     $('.chapter-note').textContent = [c.unlocked && `${c.unlocked} unlocked!`, c.hints && `+${c.hints} hint \u{1F4A1}`, c.bombs && `+${c.bombs} bomb \u{1F4A3}`].filter(Boolean).join(' \u00b7 ');
     this.nextBtn.hidden = !c.hasNext;
     // The chapter's levels as steps: done ones filled, this one popping in, the next one pulsing.
@@ -431,14 +438,18 @@ export class Hud {
   /**
    * The tutorial coach: a speech bubble (null hides it). `hand`: a pointing hand at a screen point,
    * swiping along (dx, dy) pixels, to show a drag. `toTool`: the bubble sits just above that tool,
-   * its arrow pointing down at it, and the tool pulses.
+   * its arrow pointing down at it, and the tool pulses; with `tap` a hand taps on the tool too.
+   * `cheer`: a bright "well done" bubble. Every new text pops in.
    */
-  coach(text: string | null, opts: { hand?: { x: number; y: number; dx: number; dy: number }; toTool?: Tool } = {}) {
+  coach(text: string | null, opts: { hand?: { x: number; y: number; dx: number; dy: number }; toTool?: Tool; tap?: boolean; cheer?: boolean } = {}) {
     const bubble = this.root.querySelector<HTMLElement>('.coach')!;
     const hand = this.root.querySelector<HTMLElement>('.coach-hand')!;
     bubble.hidden = !text;
     bubble.textContent = text ?? '';
     bubble.style.cssText = '';
+    bubble.classList.toggle('cheer', !!(text && opts.cheer));
+    bubble.classList.remove('wiggle');
+    if (text) restart(bubble, 'pop');
     for (const kind of ['hint', 'bomb'] as const) this.root.querySelector(`.${kind}-btn`)!.classList.toggle('pulse', !!text && opts.toTool === kind);
     const tools = this.root.querySelector('.tools')!.getBoundingClientRect(), side = tools.height > tools.width; // a column (landscape phones)
     bubble.classList.toggle('to-tool', !!(text && opts.toTool));
@@ -451,11 +462,22 @@ export class Hud {
       const arrow = side ? t.top + t.height / 2 - b.top : t.left + t.width / 2 - b.left, room = side ? b.height : b.width;
       bubble.style.setProperty('--arrow', `${Math.min(room - 24, Math.max(24, arrow))}px`);
     }
-    hand.hidden = !(text && opts.hand);
-    if (text && opts.hand) {
+    const tap = text && opts.toTool && opts.tap;
+    hand.hidden = !(text && (opts.hand || tap));
+    hand.classList.toggle('tap', !!tap);
+    if (tap) {
+      const t = this.root.querySelector(`.${opts.toTool}-btn`)!.getBoundingClientRect();
+      hand.style.cssText = `left:${t.left + t.width / 2}px; top:${t.top + t.height / 2}px`;
+    } else if (text && opts.hand) {
       const { x, y, dx, dy } = opts.hand;
       hand.style.cssText = `left:${x}px; top:${y}px; --dx:${dx}px; --dy:${dy}px`;
     }
+  }
+
+  /** The player tried something the tutorial does not allow yet: the bubble wiggles to draw the eye. */
+  nudgeCoach() {
+    const bubble = this.root.querySelector<HTMLElement>('.coach')!;
+    if (!bubble.hidden) restart(bubble, 'wiggle');
   }
 
   setHints(n: number) {
@@ -500,8 +522,8 @@ export class Hud {
   }
 
   private hideChapter() {
+    if (this.card.hidden || this.card.classList.contains('leaving')) return; // already going: a second tap must not cancel the hide below (it left an invisible card over the game)
     clearTimeout(this.cardTimer);
-    if (this.card.hidden || this.card.classList.contains('leaving')) return;
     this.card.classList.add('leaving'); // CSS fade, then hide
     this.cardTimer = window.setTimeout(() => (this.card.hidden = true), 350);
   }
