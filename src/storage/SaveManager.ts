@@ -19,6 +19,7 @@ export interface SaveData {
 const DEFAULT_SETTINGS: Settings = { sound: true, music: true, vibration: true };
 export const START_HINTS = 2;  // a new player's hints
 export const HINT_EVERY = 5;   // one more hint for every this many levels finished for the first time
+export const BOMB_EVERY = 10;  // and one more bomb for every this many (a chapter)
 const empty = (): SaveData => ({ version: 1, completed: [], best: {} });
 
 export class SaveManager {
@@ -105,15 +106,17 @@ export class SaveManager {
     this.write();
   }
 
-  /** Record a win; returns the hints it earned (one per HINT_EVERY levels finished for the first time). */
+  /** Record a win; returns what it earned: a hint per HINT_EVERY and a bomb per BOMB_EVERY levels finished for the first time. */
   complete(id: string, score: number) {
     const first = !this.isCompleted(id);
     if (first) this.data.completed.push(id);
-    const earned = first && this.data.completed.length % HINT_EVERY === 0 ? 1 : 0;
-    if (earned) this.data.hints = this.hints + earned;
+    const n = this.data.completed.length;
+    const hints = first && n % HINT_EVERY === 0 ? 1 : 0, bombs = first && n % BOMB_EVERY === 0 ? 1 : 0;
+    this.data.hints = this.hints + hints;
+    this.data.bombs = this.bombs + bombs;
     this.data.best[id] = Math.max(this.best(id), score);
     this.write();
-    return earned;
+    return { hints, bombs };
   }
 
   private read(): SaveData {

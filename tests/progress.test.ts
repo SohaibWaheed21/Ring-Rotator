@@ -3,7 +3,7 @@
 import { expect, test } from 'vitest';
 import { LEVELS } from '../src/levels/registry';
 import { parseLevel } from '../src/levels/LevelLoader';
-import { HINT_EVERY, SaveManager, START_HINTS } from '../src/storage/SaveManager';
+import { HINT_EVERY, BOMB_EVERY, SaveManager, START_HINTS } from '../src/storage/SaveManager';
 
 test('registry: 40 levels in order; every board of a level shares its id; generated levels have variants', () => {
   expect(LEVELS.length).toBe(40);
@@ -62,9 +62,9 @@ test('hints: a new player has START_HINTS, spending stops at zero, every HINT_EV
   for (let i = 0; i < START_HINTS; i++) expect(s.useHint()).toBe(true);
   expect(s.useHint()).toBe(false);
   expect(s.hints).toBe(0);
-  const earned = Array.from({ length: HINT_EVERY }, (_, i) => s.complete(`o-${100 + i}`, 1));
+  const earned = Array.from({ length: HINT_EVERY }, (_, i) => s.complete(`o-${100 + i}`, 1).hints);
   expect(earned).toEqual([...Array(HINT_EVERY - 1).fill(0), 1]);
-  expect(s.complete('o-100', 5)).toBe(0); // a replay earns nothing
+  expect(s.complete('o-100', 5)).toEqual({ hints: 0, bombs: 0 }); // a replay earns nothing
   expect(new SaveManager(store).hints).toBe(1); // survives a reload
   s.addHints(2); // a rewarded ad, for example
   s.resetProgress();
@@ -78,6 +78,14 @@ test('progress: no storage, throwing storage, or corrupt data never break the ga
     expect(() => s.complete('o-001', 100)).not.toThrow();
     expect(s.resumeIndex(ids)).toBe(1); // progress still counts for this session
   }
+});
+
+test('bombs: every BOMB_EVERY first wins earn one', () => {
+  const s = new SaveManager(memory());
+  const earned = Array.from({ length: BOMB_EVERY * 2 }, (_, i) => s.complete(`o-${200 + i}`, 1).bombs);
+  expect(earned.filter(Boolean)).toHaveLength(2);
+  expect(earned[BOMB_EVERY - 1]).toBe(1);
+  expect(s.bombs).toBe(2);
 });
 
 test('bombs: none to start, spending stops at zero, kept across reloads, gone on reset', () => {

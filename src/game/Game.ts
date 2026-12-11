@@ -23,7 +23,8 @@ const TICK_SLIDE = 18;   // world units of rod sliding per tick sound
 const BUZZ_GAP_MS = 250; // a locked ring reports on every drag step; buzz once, not continuously
 const VIEW_MARGIN = 1.03; // a little room around the board, inside the space the top bar and frame leave (every pixel counts on phones)
 const HINTS_FROM = 4;    // level index (0-based) from which hints unlock: level 5 (the bulb shows locked before)
-const BOMBS_FROM = 9;    // and bombs: level 10 (one bomb as a gift then; more from rewarded ads)
+const BOMBS_FROM = 9;    // and bombs: level 10
+const BOMB_GIFT = 2;     // bombs given when they unlock (hints: START_HINTS, usable from HINTS_FROM)
 const HINT_SEARCH_MS = 8000; // longest the off-plan hint search may run before giving up
 const SWIPE_PX = 70;     // how far the tutorial hand swipes
 
@@ -81,6 +82,7 @@ export class Game {
     hud.onBomb = () => this.bomb();
     hud.onCoachTap = () => this.endToolCoach();
     hud.onWatchAd = async (kind) => {
+      if (!platform.rewardedAds) return hud.toast("This website doesn't allow ads"); // itch.io: nothing given
       platform.gameplayStop(); // portals pause the game and its sound around an ad
       this.sound.pause();
       const rewarded = await platform.showRewardedAd();
@@ -176,7 +178,7 @@ export class Game {
     this.hud.setLevel(`${index + 1} · ${level.title ?? level.id}`);
     this.hud.setScore(0, true);
     this.hud.setHints(this.save.hints);
-    if (index >= BOMBS_FROM && !this.save.hasSeen('bomb-gift')) { this.save.markSeen('bomb-gift'); this.save.addBombs(1); } // the unlock gift, once
+    if (index >= BOMBS_FROM && !this.save.hasSeen('bomb-gift')) { this.save.markSeen('bomb-gift'); this.save.addBombs(BOMB_GIFT); } // the unlock gift, once
     this.hud.setBombs(this.save.bombs);
     this.hud.hideComplete();
     this.fitView(level, !!theme.frame);
@@ -232,8 +234,9 @@ export class Game {
       this.endToolCoach(); // solved without it: do not show it again
       this.sound.setMood('win');
       const best = this.save.best(this.level.id);
-      const hints = this.save.complete(this.level.id, this.score.total);
+      const { hints, bombs } = this.save.complete(this.level.id, this.score.total);
       this.hud.setHints(this.save.hints);
+      this.hud.setBombs(this.save.bombs);
       const hasNext = this.index < this.levels.length - 1;
       const theme = themeFor(this.index);
       this.sound.play('complete');
@@ -245,6 +248,7 @@ export class Game {
         hasNext,
         unlocked: hasNext && (this.index + 1) % CHAPTER === 0 ? `Chapter ${(this.index + 1) / CHAPTER + 1}` : undefined,
         hints,
+        bombs,
         colors: ['c1', 'c2', 'c3', 'c4', 'c5'].map((k) => theme.colors[k]),
         step: this.index % CHAPTER,
         steps: CHAPTER,
@@ -339,7 +343,7 @@ export class Game {
       this.hud.coach('Stuck? Tap the bulb for a hint. Finishing levels earns more!', { toTool: 'hint' });
     } else if (index >= BOMBS_FROM && !this.save.hasSeen('bombs')) {
       this.toolCoach = 'bomb';
-      this.hud.coach('Bombs unlocked! Here is one free: tap it to blow up a random ring.', { toTool: 'bomb' });
+      this.hud.coach('Bombs unlocked! Here are two free: tap one to blow up a random ring.', { toTool: 'bomb' });
     }
   }
 

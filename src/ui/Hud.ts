@@ -150,6 +150,7 @@ export class Hud {
             <label class="switch"><span>${k[0].toUpperCase() + k.slice(1)}</span><input type="checkbox" role="switch" name="${k}"><i></i></label>`).join('')}
           </div>
           <button class="reset">Reset progress</button>
+          <p class="credit">Music by Sonican from Pixabay</p>
           <button class="done">Done</button>
         </div>
       </div>`;
@@ -274,6 +275,7 @@ export class Hud {
       sec.classList.toggle('locked', locked);
       sec.style.setProperty('--accent', theme.accent);
       sec.style.setProperty('--chapter-bg', theme.backdrop);
+      sec.style.setProperty('--chapter-text', theme.text); // its own text colour: light on the dark reef
       sec.innerHTML = `
         <header>
           <span class="swatch">${['c1', 'c2', 'c3', 'c4', 'c5'].map((k) => `<i style="background:${theme.colors[k]}"></i>`).join('')}</span>
@@ -284,6 +286,12 @@ export class Hud {
       sec.querySelector('.grid')!.append(...group.map((t, j) => tile(t, start + j)));
       sections.push(sec);
     }
+    const soon = document.createElement('section'); // the next chapter, teased
+    soon.className = 'chapter locked soon';
+    soon.innerHTML = `
+      <header><h3>Chapter ${Math.ceil(tiles.length / CHAPTER) + 1} · Coming soon</h3><span class="count">&#128274;</span></header>
+      <p>New levels are on the way!</p>`;
+    sections.push(soon);
     this.levels.querySelector('.chapters')!.replaceChildren(...sections);
     this.levels.hidden = false;
     const now = this.levels.querySelector<HTMLButtonElement>('[aria-current]');
@@ -331,15 +339,15 @@ export class Hud {
 
   /**
    * The level-complete celebration. `best` is the best score before this run; `unlocked` names a
-   * chapter this win opens (finishing a chapter's last level), if any; `hints` is how many it earned.
+   * chapter this win opens (finishing a chapter's last level), if any; `hints` and `bombs` are how many it earned.
    */
-  showComplete(c: { level: string; score: number; best: number; hasNext: boolean; unlocked?: string; hints: number; colors: string[]; step: number; steps: number }) {
+  showComplete(c: { level: string; score: number; best: number; hasNext: boolean; unlocked?: string; hints: number; bombs: number; colors: string[]; step: number; steps: number }) {
     const $ = (sel: string) => this.overlay.querySelector<HTMLElement>(sel)!;
     $('h2').textContent = c.hasNext ? CHEERS[Math.floor(Math.random() * CHEERS.length)] : 'You finished every level!';
     $('.level-name').textContent = c.level;
     $('.badge').textContent = c.score > c.best ? 'New best!' : `Best ${c.best}`;
     $('.badge').classList.toggle('new', c.score > c.best);
-    $('.chapter-note').textContent = [c.unlocked && `${c.unlocked} unlocked!`, c.hints && `+${c.hints} hint \u{1F4A1}`].filter(Boolean).join(' \u00b7 ');
+    $('.chapter-note').textContent = [c.unlocked && `${c.unlocked} unlocked!`, c.hints && `+${c.hints} hint \u{1F4A1}`, c.bombs && `+${c.bombs} bomb \u{1F4A3}`].filter(Boolean).join(' \u00b7 ');
     this.nextBtn.hidden = !c.hasNext;
     // The chapter's levels as steps: done ones filled, this one popping in, the next one pulsing.
     $('.steps').innerHTML = Array.from({ length: c.steps }, (_, i) =>

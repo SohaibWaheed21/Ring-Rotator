@@ -106,11 +106,14 @@ button[hidden] { display: none; }
 }
 .chapter { background: var(--chapter-bg); border: 2.5px solid var(--line); border-radius: 20px; padding: 10px 14px 16px; }
 .chapter header { display: flex; align-items: center; gap: 10px; margin-bottom: 12px; }
-.chapter h3 { margin: 0; flex: 1; text-align: left; font-size: 17px; }
+.chapter h3 { margin: 0; flex: 1; text-align: left; font-size: 17px; color: var(--chapter-text, inherit); }
 .chapter .count { background: var(--panel); border: 2px solid var(--line); border-radius: 999px; padding: 2px 10px; font-size: 14px; }
 .swatch { display: flex; }
 .swatch i { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--line); margin-right: -4px; }
 .chapter.locked { filter: grayscale(0.8); opacity: 0.6; }
+.chapter.soon { background: var(--panel); border-style: dashed; }
+.chapter.soon header { margin-bottom: 6px; }
+.chapter.soon p { margin: 0; text-align: left; font-size: 15px; }
 
 /* Top bar: bigger on laptops and tablets, where there is room. */
 @media (min-width: 700px) and (min-height: 600px) {
@@ -228,6 +231,7 @@ button[hidden] { display: none; }
   to { transform: rotate(var(--a)) translateY(var(--r)) scaleY(1); opacity: 0; }
 }
 .ad-offer .watch-ad { background: var(--accent); color: #fff; }
+.settings .credit { margin: 14px 0 16px; font-size: 13px; opacity: 0.6; }
 
 /* Level complete: cheer, big counting score, best badge, confetti. */
 .complete .panel { min-width: 280px; }
@@ -285,13 +289,13 @@ button[hidden] { display: none; }
 .frame i { position: absolute; }
 .frame[data-kind='sky']::before { /* the sun's rays, turning slowly; the sun moves across the sky over chapter 1 (Hud.setTheme) */
   content: ''; position: absolute; z-index: -1; left: var(--sunX); top: var(--sunY); translate: -50% -50%;
-  width: calc(var(--fs) * 3); aspect-ratio: 1; border-radius: 50%;
+  width: calc(var(--fs) * 3); height: calc(var(--fs) * 3); border-radius: 50%; /* exact height: phones drew it oval from aspect-ratio */
   background: repeating-conic-gradient(color-mix(in srgb, var(--sun) 65%, #fff) 0 9deg, transparent 9deg 30deg);
   mask: radial-gradient(circle, #000 40%, transparent 70%); animation: spin 60s linear infinite;
 }
 .frame[data-kind='sky']::after { /* the sun */
   content: ''; position: absolute; z-index: -1; left: var(--sunX); top: var(--sunY); translate: -50% -50%;
-  width: calc(var(--fs) * 1.4); aspect-ratio: 1; border-radius: 50%;
+  width: calc(var(--fs) * 1.4); height: calc(var(--fs) * 1.4); border-radius: 50%; box-sizing: border-box;
   background: var(--sun); border: 3px solid #23264a; box-shadow: inset -8px -8px 0 color-mix(in srgb, var(--sun) 80%, #e0560f);
 }
 @media (prefers-reduced-motion: reduce) { .frame[data-kind='sky']::before { animation: none; } }

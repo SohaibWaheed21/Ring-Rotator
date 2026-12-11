@@ -11,6 +11,12 @@ import { LEVELS } from './levels/registry';
 import { SaveManager } from './storage/SaveManager';
 
 document.title = GAME_TITLE;
+// No 3D (WebGL) in this browser: say so on the loading screen instead of failing silently.
+const gl = document.createElement('canvas'); // a spare canvas: probing the game's own would fix its context settings
+if (!gl.getContext('webgl2') && !gl.getContext('webgl')) {
+  document.querySelector('#boot .bar')!.outerHTML = "<p style=\"max-width:300px;margin:0;text-align:center;font-size:16px\">Sorry, this browser can't run the game: it needs WebGL. Try turning on hardware acceleration, or another browser.</p>";
+  throw new Error('WebGL unavailable');
+}
 const canvas = document.querySelector<HTMLCanvasElement>('#game')!;
 const view = new SceneManager(canvas);
 // Phones: holding a ring must never select the page (it turned blue on iPhones) or open a menu. CSS alone
@@ -30,6 +36,9 @@ platform.initialize().then(() => {
   if (Number.isInteger(asked) && asked >= 1 && asked <= LEVELS.length) game.start(asked - 1); // straight in, no menu
   else game.showMenu();
   view.start();
+  const boot = document.getElementById('boot')!; // the loading screen (index.html): fade it out, then drop it
+  boot.classList.add('done');
+  setTimeout(() => boot.remove(), 450);
 });
 
 if (import.meta.env.DEV) {
