@@ -9,8 +9,9 @@
     <style>
       html, body { margin: 0; height: 100%; background: var(--backdrop, #bfe6ff); }
       /* A game, not a document: no text selection (it turned the page blue on a long press), no
-         long-press menu, no tap flash, no pull-to-refresh or bounce while dragging. */
-      html, body, * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; overscroll-behavior: none; }
+         long-press menu, no tap flash. (No overscroll-behavior: inside an itch.io frame it kept the mouse
+         wheel from scrolling the page around the game; the board's touch-action stops pull-to-refresh.) */
+      html, body, * { -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
       #game { position: relative; z-index: 1; display: block; width: 100%; height: 100%; touch-action: none; }
       /* Loading screen: plain HTML, so it shows at once while the game's code downloads; main.ts fades it out. */
       #boot { position: fixed; inset: 0; z-index: 10; display: grid; place-content: center; justify-items: center; gap: 18px;

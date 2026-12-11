@@ -1,5 +1,5 @@
 // Hud: the HTML layer over the canvas. Main menu (title, play, levels, settings), top bar (level
-// select, level name, score, settings, restart), the tools at the bottom (hint and bomb, with the bomb's drop and blast),
+// select, level name, score, fullscreen, settings, restart), the tools at the bottom (hint and bomb, with the bomb's drop and blast),
 // the tutorial coach (speech bubble and pointing hand), the hint and bomb ad offer, the chapter title card, the settings panel, the level select (chapters of ten) and the level-complete overlay (chapter steps, Next fills and moves on by itself). Game calls
 // its setters and listens through the on* callbacks. Styles in ui.css, colours from the theme.
 import { CHAPTER, skyAt, themeFor, type Theme } from '../render/palette';
@@ -95,6 +95,7 @@ export class Hud {
         <button class="menu" aria-label="Level select"><span class="ico" aria-hidden="true">&#9776;</span></button>
         <span class="level"></span>
         <span class="score">0</span>
+        <button class="fullscreen-btn" aria-label="Fullscreen" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path class="enter" d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/><path class="leave" d="M9 4v5H4M20 9h-5V4M15 20v-5h5M4 15h5v5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
         <button class="settings-btn" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 2h4l.6 2.6 1.9.8 2.3-1.4 2.8 2.8-1.4 2.3.8 1.9L22 10v4l-2.6.6-.8 1.9 1.4 2.3-2.8 2.8-2.3-1.4-1.9.8L14 22h-4l-.6-2.6-1.9-.8-2.3 1.4-2.8-2.8 1.4-2.3-.8-1.9L2 14v-4l2.6-.6.8-1.9-1.4-2.3 2.8-2.8 2.3 1.4 1.9-.8zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg></button>
         <button class="restart" aria-label="Restart level"><span class="ico" aria-hidden="true">&#8635;</span></button>
       </div>
@@ -185,6 +186,14 @@ export class Hud {
         if (kind === 'hint') this.onHint(); else this.onBomb();
       };
     }
+    // Fullscreen, where the browser allows it (not iPhones, nor frames that forbid it): the icon flips to "leave" while on.
+    const full = $('.fullscreen-btn');
+    full.hidden = !document.fullscreenEnabled;
+    full.onclick = () => void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen()).catch(() => {});
+    document.addEventListener('fullscreenchange', () => {
+      full.classList.toggle('on', !!document.fullscreenElement);
+      full.setAttribute('aria-label', document.fullscreenElement ? 'Leave fullscreen' : 'Fullscreen');
+    });
     $('.coach').onclick = () => this.onCoachTap();
     const offer = $('.ad-offer');
     $('.no-ad').onclick = () => (offer.hidden = true);

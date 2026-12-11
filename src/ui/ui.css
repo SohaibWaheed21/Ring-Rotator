@@ -32,6 +32,8 @@
   .hud .level, .hud .score { padding: 5px 10px; font-size: 15px; }
 }
 .hud .level { min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } /* one line on narrow phones */
+.fullscreen-btn .leave, .fullscreen-btn.on .enter { display: none; }
+.fullscreen-btn.on .leave { display: inline; }
 .hud .score { margin-left: auto; font-variant-numeric: tabular-nums; min-width: 2ch; text-align: center; }
 
 button {
