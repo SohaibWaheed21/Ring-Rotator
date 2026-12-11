@@ -204,6 +204,13 @@ export class Engine {
     return this.finish(id, delta, moved, events);
   }
 
+  /** A bomb: the ring is gone at once, with its own pins; rings that only it held leave after it. */
+  destroy(id: string): MoveResult {
+    if (!this.state.present.has(id) || !this.rings.has(id)) return { ok: false, reason: 'gone', events: [] };
+    this.state.present.delete(id);
+    return this.finish(id, 0, 0, [{ type: 'departed', id }]);
+  }
+
   /** Apply `move(want)` if `ok()` afterwards holds; otherwise bisect for the largest amount that does. Returns the amount applied. */
   private within(move: (t: number) => void, want: number, ok: () => boolean) {
     move(want);

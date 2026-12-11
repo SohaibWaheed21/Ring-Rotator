@@ -22,7 +22,8 @@ const TICK_ANGLE = 0.22; // radians of turning per tick sound
 const TICK_SLIDE = 18;   // world units of rod sliding per tick sound
 const BUZZ_GAP_MS = 250; // a locked ring reports on every drag step; buzz once, not continuously
 const VIEW_MARGIN = 1.03; // a little room around the board, inside the space the top bar and frame leave (every pixel counts on phones)
-const HINTS_FROM = 4;    // level index (0-based) from which the hint button shows: level 5
+const HINTS_FROM = 4;    // level index (0-based) from which hints unlock: level 5 (the bulb shows locked before)
+const BOMBS_FROM = 9;    // and bombs: level 10 (one bomb as a gift then; more from rewarded ads)
 const HINT_SEARCH_MS = 8000; // longest the off-plan hint search may run before giving up
 const SWIPE_PX = 70;     // how far the tutorial hand swipes
 
@@ -44,7 +45,8 @@ export class Game {
   private readonly fx: Effects;
   private readonly score = new Score();
   private tutorial?: { ring: string; step: 'turn' | 'aim' }; // level 1's walkthrough, while it runs
-  private hintCoach = false; // the one-time hint tutorial is showing
+  private toolCoach: 'hint' | 'bomb' | null = null; // the one-time hint or bomb tutorial is showing
+  private bombing = false; // a bomb is in the air: the board takes no moves until it lands
 
   constructor(
     private readonly view: SceneManager,
@@ -61,8 +63,8 @@ export class Game {
       () => [...e().state.present].flatMap((id) => e().rings.get(id) ?? []),
       {
         grab: (id) => { this.board?.highlight(id, true); this.view.invalidate(); this.sound.play('grab'); this.tutorialGrab(id); },
-        rotate: (id, delta) => this.apply(id, e().rotateBy(id, delta), Math.abs(delta) / TICK_ANGLE),
-        slide: (id, delta) => this.apply(id, e().slideBy(id, delta), Math.abs(delta) / TICK_SLIDE),
+        rotate: (id, delta) => { if (!this.bombing) void this.apply(id, e().rotateBy(id, delta), Math.abs(delta) / TICK_ANGLE); },
+        slide: (id, delta) => { if (!this.bombing) void this.apply(id, e().slideBy(id, delta), Math.abs(delta) / TICK_SLIDE); },
         release: (id) => { this.board?.highlight(id, false); this.view.invalidate(); },
       },
       () => e().presentBars().map((id) => {
@@ -76,16 +78,18 @@ export class Game {
     hud.onHome = () => this.showMenu();
     hud.onSettings = () => hud.showSettings(save.settings);
     hud.onHint = () => this.hint();
-    hud.onCoachTap = () => { if (this.hintCoach) this.endHintCoach(); };
-    hud.onWatchAd = async () => {
+    hud.onBomb = () => this.bomb();
+    hud.onCoachTap = () => this.endToolCoach();
+    hud.onWatchAd = async (kind) => {
       platform.gameplayStop(); // portals pause the game and its sound around an ad
       this.sound.pause();
       const rewarded = await platform.showRewardedAd();
       this.sound.resume();
       platform.gameplayStart();
       if (!rewarded) return;
+      if (kind === 'bomb') { save.addBombs(1); void this.bomb(); return; } // spend it right away: that is what the player asked for
       save.addHints(1);
-      this.hint(); // spend it right away: that is what the player asked for
+      this.hint();
     };
     hud.onSetting = (key, on) => {
       save.setSetting(key, on);
@@ -99,6 +103,7 @@ export class Game {
     hud.onReset = () => {
       save.resetProgress();
       hud.setHints(save.hints);
+      hud.setBombs(save.bombs);
       if (hud.menuOpen) this.showMenu(); // refresh "Continue" and the progress line
     };
     hud.onLevels = () => {
@@ -171,10 +176,14 @@ export class Game {
     this.hud.setLevel(`${index + 1} · ${level.title ?? level.id}`);
     this.hud.setScore(0, true);
     this.hud.setHints(this.save.hints);
+    if (index >= BOMBS_FROM && !this.save.hasSeen('bomb-gift')) { this.save.markSeen('bomb-gift'); this.save.addBombs(1); } // the unlock gift, once
+    this.hud.setBombs(this.save.bombs);
     this.hud.hideComplete();
     this.fitView(level, !!theme.frame);
     this.sound.setMood('play');
-    this.hud.showHintButton(index >= HINTS_FROM);
+    this.bombing = false;
+    this.hud.lockTool('hint', index < HINTS_FROM, index >= HINTS_FROM && !this.save.hasSeen('hints'));
+    this.hud.lockTool('bomb', index < BOMBS_FROM, index >= BOMBS_FROM && !this.save.hasSeen('bombs'));
     this.coachLevel(index, level);
     const run = this.run;
     this.view.scene.executeWhenReady(() => {
@@ -190,8 +199,8 @@ export class Game {
     this.platform.gameplayStart();
   }
 
-  /** Fan a move's events out to the board, score, HUD and save. */
-  private async apply(id: string, res: MoveResult, ticks = 0) {
+  /** Fan a move's events out to the board, score, HUD and save. `bombed`: the ring a bomb destroyed (breaks in place, scores nothing). */
+  private async apply(id: string, res: MoveResult, ticks = 0, bombed?: string) {
     this.view.invalidate();
     if (res.ok && (this.turned += ticks) >= 1) { this.turned = 0; this.sound.play('tick'); }
     const departed: string[] = [];
@@ -210,17 +219,17 @@ export class Game {
     const total = this.level.rings.length + (this.level.bars?.length ?? 0);
     this.sound.setProgress(1 - this.engine.state.present.size / total); // the music opens up as the board empties
 
-    this.hud.setScore(this.score.addMove(departed.length));
+    this.hud.setScore(this.score.addMove(departed.length - (bombed ? 1 : 0)));
     const run = this.run;
     await Promise.all(departed.map((d, k) => this.board!.depart(d, (at) => { // cascades climb in pitch
       this.sound.shatter(k + 1);
       if (at) this.poof(at.x, at.y, at.r);
-    })));
+    }, d === bombed)));
     if (run === this.run && this.engine.isComplete()) {
       await Promise.all(this.engine.presentBars().map((b) => this.board!.depart(b, () => this.sound.shatter()))); // leftover bars shatter too
       if (run !== this.run) return;
       this.platform.gameplayStop();
-      if (this.hintCoach) this.endHintCoach(); // solved without it: do not show it again
+      this.endToolCoach(); // solved without it: do not show it again
       this.sound.setMood('win');
       const best = this.save.best(this.level.id);
       const hints = this.save.complete(this.level.id, this.score.total);
@@ -246,8 +255,9 @@ export class Game {
   /** Show the next useful move; costs a hint only when one is found. Out of hints: offer an ad. */
   private async hint() {
     if (!this.board || this.engine.isComplete() || this.hintSearch) return;
-    if (this.hintCoach) this.endHintCoach();
-    if (this.save.hints < 1) return this.hud.showAdOffer();
+    if (this.index < HINTS_FROM) return this.hud.toast(`Hints unlock at level ${HINTS_FROM + 1}!`);
+    if (this.toolCoach === 'hint') this.endToolCoach();
+    if (this.save.hints < 1) return this.hud.showAdOffer('hint');
     const move = nextHint(this.engine, this.level.meta?.solution ?? []) ?? (await this.searchHint());
     if (move === undefined) return; // the board changed while searching: that hint is stale
     if (!move) return this.hud.toast('No hint from here. Try restarting!');
@@ -256,6 +266,34 @@ export class Game {
     this.board!.hint(move);
     this.sound.play('hint');
     this.hud.toast('bar' in move ? 'Slide the glowing rod' : 'Turn the glowing ring until its gap reaches the circle');
+  }
+
+  /**
+   * A bomb destroys a random ring: the ring glows and shakes, the bomb flies from its button onto it,
+   * and the blast breaks it where it is (rings that only it held leave too). It can win the level.
+   */
+  private async bomb() {
+    if (!this.board || this.engine.isComplete() || this.bombing) return;
+    if (this.index < BOMBS_FROM) return this.hud.toast(`Bombs unlock at level ${BOMBS_FROM + 1}!`);
+    if (this.toolCoach === 'bomb') this.endToolCoach();
+    if (!this.save.useBomb()) return this.hud.showAdOffer('bomb');
+    this.hud.setBombs(this.save.bombs);
+    const rings = [...this.engine.state.present].filter((id) => this.engine.rings.has(id));
+    const id = rings[Math.floor(Math.random() * rings.length)], def = this.engine.rings.get(id)!;
+    const run = this.run;
+    this.bombing = true;
+    this.board.highlight(id, true); // the target: glowing and shaking while the bomb is in the air
+    this.board.shake(id);
+    this.view.invalidate();
+    this.sound.play('drop');
+    const [x, y] = this.view.toScreen(def.cx, def.cy), [ex, ey] = this.view.toScreen(def.cx + def.r, def.cy);
+    await this.hud.dropBomb(x, y);
+    if (run !== this.run) return; // restarted or left mid-flight (the bomb is spent)
+    this.bombing = false;
+    this.sound.play('boom');
+    this.buzz(120);
+    this.hud.explode(x, y, Math.hypot(ex - x, ey - y));
+    await this.apply(id, this.engine.destroy(id), 0, id);
   }
 
   private hintSearch: Worker | null = null;
@@ -284,7 +322,7 @@ export class Game {
    */
   private coachLevel(index: number, level: LevelDef) {
     this.tutorial = undefined;
-    this.hintCoach = false;
+    this.toolCoach = null;
     this.hud.coach(null);
     const first = level.meta?.solution?.[0];
     if (index === 0 && first && 'ring' in first) {
@@ -297,8 +335,11 @@ export class Game {
       const [x, y] = at(a), [x2, y2] = at(a + turn * 0.2), len = Math.hypot(x2 - x, y2 - y) || 1; // along the tube, on screen (the view may be turned)
       this.hud.coach('Drag the glowing ring to turn it', { hand: { x, y, dx: ((x2 - x) / len) * SWIPE_PX, dy: ((y2 - y) / len) * SWIPE_PX } });
     } else if (index >= HINTS_FROM && !this.save.hasSeen('hints')) {
-      this.hintCoach = true;
-      this.hud.coach('Stuck? Tap the bulb for a hint. Finishing levels earns more!', { toHint: true });
+      this.toolCoach = 'hint';
+      this.hud.coach('Stuck? Tap the bulb for a hint. Finishing levels earns more!', { toTool: 'hint' });
+    } else if (index >= BOMBS_FROM && !this.save.hasSeen('bombs')) {
+      this.toolCoach = 'bomb';
+      this.hud.coach('Bombs unlocked! Here is one free: tap it to blow up a random ring.', { toTool: 'bomb' });
     }
   }
 
@@ -314,9 +355,11 @@ export class Game {
     this.hud.coach('Turn it until its gap reaches the glowing circle. Then it is free!');
   }
 
-  private endHintCoach() {
-    this.hintCoach = false;
-    this.save.markSeen('hints');
+  /** Close the hint or bomb tutorial for good (used it, tapped the bubble, or solved the level). */
+  private endToolCoach() {
+    if (!this.toolCoach) return;
+    this.save.markSeen(this.toolCoach === 'hint' ? 'hints' : 'bombs');
+    this.toolCoach = null;
     this.hud.coach(null);
   }
 

@@ -179,3 +179,12 @@ describe('R10: a free shackle is solid', () => {
     expect(locked).toBe(true);
   });
 });
+
+test('a bomb destroys a ring with its pins; rings only it held leave, and the last ring wins', () => {
+  const e = new Engine(G3);
+  expect(e.destroy('3').events).toEqual([{ type: 'departed', id: '3' }, { type: 'departed', id: '4' }]); // 4 hung only on 3's pin
+  expect(e.state.present.has('1')).toBe(true); // still held by 2
+  expect(e.destroy('3').ok).toBe(false); // already gone
+  expect(e.destroy('2').events).toEqual([{ type: 'departed', id: '2' }, { type: 'departed', id: '1' }, { type: 'levelComplete' }]);
+  expect(e.isComplete()).toBe(true);
+});

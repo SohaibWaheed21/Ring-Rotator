@@ -1,7 +1,8 @@
 /* HUD and overlay styles, drawn over the canvas. Colours come from the level's theme:
    Hud.setTheme sets --backdrop, --text, --accent, --panel and --line (src/render/palette.ts).
    Look: chunky, rounded and friendly (a kids' game, docs/ui-plan.md). */
-:root { --text: #23264a; --accent: #ff4f8b; --panel: #ffffff; --line: #23264a; --fs: clamp(34px, 9vmin, 96px); /* frame thickness (thin on phones: the board needs the room) */ }
+:root { --text: #23264a; --accent: #ff4f8b; --panel: #ffffff; --line: #23264a; --fs: clamp(34px, 9vmin, 96px); /* frame thickness (thin on phones: the board needs the room) */
+  --tools: 92px; /* the height the bottom tools take: bubbles and toasts sit above it */ }
 
 #ui {
   position: fixed;
@@ -111,13 +112,38 @@ button[hidden] { display: none; }
 .swatch i { width: 13px; height: 13px; border-radius: 50%; border: 2px solid var(--line); margin-right: -4px; }
 .chapter.locked { filter: grayscale(0.8); opacity: 0.6; }
 
-/* Hint button: a light bulb with a count badge; toast: short messages near the bottom. */
-.hint-btn { position: relative; }
+/* Top bar: bigger on laptops and tablets, where there is room. */
+@media (min-width: 700px) and (min-height: 600px) {
+  .hud { gap: 14px; padding: 14px 20px; font-size: 20px; }
+  .hud button { padding: 9px 18px; }
+}
 /* Top-bar icons: drawn (not emoji, which iPhones render as faded pictures) and a size up from the text. */
 .hud .ico { display: inline-block; font-size: 1.3em; line-height: 1; vertical-align: -0.12em; }
 .hud svg.ico { width: 1.3em; height: 1.3em; font-size: inherit; vertical-align: -0.28em; }
 @media (max-width: 360px) { .hud .ico { font-size: 1.1em; } .hud svg.ico { width: 1.15em; height: 1.15em; } .hud button { padding: 5px 8px; } } /* leave the level name room */
-.hint-btn .count {
+/* Tools: round hint and bomb buttons at the bottom centre, each with a count badge (toast: short messages above them).
+   Thumb-sized on phones, a little bigger on tablets and laptops, a column at the right edge on landscape phones. */
+.tools {
+  position: absolute; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom)); transform: translateX(-50%);
+  display: flex; gap: 24px;
+}
+.tool { position: relative; width: 64px; height: 64px; padding: 0; border-radius: 50%; display: grid; place-items: center; }
+.tool .ico { width: 36px; height: 36px; }
+.tool .spark { animation: spark 0.35s ease-in-out infinite alternate; transform-origin: 21.2px 3.6px; }
+@keyframes spark { to { scale: 1.45; fill: #ffe066; } }
+@media (min-width: 700px) and (min-height: 700px) {
+  :root { --tools: 104px; }
+  .tools { gap: 30px; bottom: 18px; }
+  .tool { width: 74px; height: 74px; }
+  .tool .ico { width: 42px; height: 42px; }
+}
+@media (max-height: 500px) { /* landscape phones: the board keeps the height */
+  :root { --tools: 0px; }
+  .tools { left: auto; transform: none; right: calc(12px + env(safe-area-inset-right)); bottom: 12px; flex-direction: column; gap: 14px; }
+  .tool { width: 54px; height: 54px; }
+  .tool .ico { width: 30px; height: 30px; }
+}
+.tool .count {
   position: absolute; top: -9px; right: -9px;
   min-width: 14px; padding: 1px 5px;
   background: var(--accent); color: #fff;
@@ -125,7 +151,7 @@ button[hidden] { display: none; }
   font-size: 13px; line-height: 1.3;
 }
 .toast {
-  position: absolute; left: 50%; bottom: calc(var(--fs) + 16px); transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: calc(max(var(--fs), var(--tools)) + 16px); transform: translateX(-50%);
   margin: 0; padding: 8px 18px;
   background: var(--panel); border: 2.5px solid var(--line); border-radius: 999px;
   font-size: 16px; max-width: 80vw; width: max-content; text-align: center;
@@ -136,16 +162,20 @@ button[hidden] { display: none; }
 /* Tutorial coach: a speech bubble over the board (tap to dismiss where allowed), a hand that swipes to
    show a drag, and the hint bulb pulsing while the bubble points at it. */
 .coach {
-  position: absolute; left: 50%; bottom: calc(var(--fs) + 16px); transform: translateX(-50%);
+  position: absolute; left: 50%; bottom: calc(max(var(--fs), var(--tools)) + 16px); transform: translateX(-50%);
   margin: 0; padding: 12px 20px; max-width: min(84vw, 420px); width: max-content; text-align: center; box-sizing: border-box;
   background: var(--panel); border: 3px solid var(--line); border-radius: 18px;
   font-size: 18px; line-height: 1.35; box-shadow: 0 5px 0 var(--line);
   animation: coach-in 0.25s ease-out; cursor: default;
 }
-.coach.to-hint { left: auto; bottom: auto; transform: none; position: fixed; }
-.coach.to-hint::before { /* the arrow up to the bulb */
-  content: ''; position: absolute; top: -12px; right: calc(var(--arrow) - 10px);
-  border: 10px solid transparent; border-top: 0; border-bottom: 12px solid var(--line);
+.coach.to-tool::after { /* the arrow down to the tool */
+  content: ''; position: absolute; bottom: -12px; left: calc(var(--arrow) - 10px);
+  border: 10px solid transparent; border-bottom: 0; border-top: 12px solid var(--line);
+}
+.coach.to-tool.side { left: auto; transform: none; max-width: min(60vw, 420px); }
+.coach.to-tool.side::after { /* the arrow right, to the tool in the column */
+  bottom: auto; left: auto; right: -12px; top: calc(var(--arrow) - 10px);
+  border: 10px solid transparent; border-right: 0; border-left: 12px solid var(--line);
 }
 .coach[hidden], .coach-hand[hidden] { display: none; }
 .coach-hand {
@@ -161,9 +191,42 @@ button[hidden] { display: none; }
   75% { opacity: 1; translate: var(--dx) var(--dy); scale: 0.9; }
   100% { opacity: 0; translate: var(--dx) var(--dy); }
 }
-.hint-btn.pulse { animation: bulb 1s ease-in-out infinite; }
+.tool.pulse { animation: bulb 1s ease-in-out infinite; }
+/* A locked tool (levels before it opens): grey, a padlock badge in place of the count. Unlock: the padlock pops off, it lights up. */
+.tool .lock {
+  display: none; position: absolute; top: -9px; right: -9px; width: 14px; height: 14px; padding: 3px;
+  color: #fff; background: var(--line); border: 2px solid var(--line); border-radius: 999px;
+}
+.tool.locked .lock, .tool.unlocking .lock { display: block; }
+.tool.locked .count, .tool.unlocking .count { visibility: hidden; }
+.tool.locked .ico { filter: grayscale(1); opacity: 0.45; }
+.tool.unlocking .lock { animation: lock-off 0.6s 0.2s ease-in forwards; }
+.tool.unlocking .count { animation: show 0s 0.8s forwards; }
+.tool.unlocking .ico { animation: light-up 0.9s 0.3s ease-out backwards; }
+.tool.shake { animation: shake 0.4s; }
+@keyframes lock-off { 30% { translate: 0 -6px; rotate: -15deg; } 100% { translate: 14px -30px; rotate: 50deg; opacity: 0; } }
+@keyframes show { to { visibility: visible; } }
+@keyframes light-up { from { filter: grayscale(1); opacity: 0.45; } 40% { scale: 1.4; filter: drop-shadow(0 0 6px #ffd23f); } }
+@keyframes shake { 20%, 60% { translate: -4px 0; } 40%, 80% { translate: 4px 0; } }
 @keyframes bulb { 50% { transform: scale(1.18); box-shadow: 0 0 0 6px var(--accent); } }
-@media (prefers-reduced-motion: reduce) { .coach-hand, .hint-btn.pulse { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .coach-hand, .tool.pulse, .tool.shake, .tool.unlocking *, .tool .spark { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .tool.unlocking .lock { display: none; } .tool.unlocking .count { visibility: visible; } }
+
+/* The bomb: flies from its button onto the ring (Hud.dropBomb), then the blast: flash, shockwave, sparks. */
+.falling-bomb { position: fixed; left: 0; top: 0; width: 56px; height: 56px; margin: -28px 0 0 -28px; pointer-events: none; z-index: 5; filter: drop-shadow(0 4px 0 rgba(0, 0, 0, 0.25)); }
+.falling-bomb svg { width: 100%; height: 100%; }
+.falling-bomb .spark { animation: spark 0.12s ease-in-out infinite alternate; transform-origin: 21.2px 3.6px; }
+.boom { position: fixed; width: 0; height: 0; pointer-events: none; z-index: 5; }
+.boom .flash, .boom .wave { position: absolute; left: calc(var(--r) * -1); top: calc(var(--r) * -1); width: calc(var(--r) * 2); height: calc(var(--r) * 2); border-radius: 50%; box-sizing: border-box; }
+.boom .flash { background: radial-gradient(circle, #fff 0 25%, #ffe066 40%, #ff9a2f 58%, rgba(255, 90, 40, 0) 72%); animation: boom-flash 0.5s ease-out forwards; }
+.boom .wave { border: 6px solid #fff; animation: boom-wave 0.6s ease-out forwards; }
+.boom b { position: absolute; left: -3px; top: 0; width: 6px; height: calc(var(--r) * 0.45); border-radius: 3px; background: #ffd23f; transform-origin: 3px 0; animation: boom-ray 0.55s ease-out forwards; }
+@keyframes boom-flash { from { scale: 0.2; } 55% { opacity: 1; } to { scale: 1.35; opacity: 0; } }
+@keyframes boom-wave { from { scale: 0.3; opacity: 1; } to { scale: 2; opacity: 0; } }
+@keyframes boom-ray {
+  from { transform: rotate(var(--a)) translateY(calc(var(--r) * 0.2)) scaleY(0.3); opacity: 1; }
+  to { transform: rotate(var(--a)) translateY(var(--r)) scaleY(1); opacity: 0; }
+}
 .ad-offer .watch-ad { background: var(--accent); color: #fff; }
 
 /* Level complete: cheer, big counting score, best badge, confetti. */

@@ -171,9 +171,9 @@ export class BoardView {
   /**
    * A freed ring backs away from the pins that held it (they slip out through its gap), rests a
    * beat, then shatters; `onBreak` fires at that moment (for the sound, and with where a ring broke for
-   * screen effects). Resolves when the effect ends.
+   * screen effects). Resolves when the effect ends. `inPlace`: a bombed ring breaks at once, where it is.
    */
-  async depart(id: string, onBreak: (at?: { x: number; y: number; r: number }) => void = () => {}) {
+  async depart(id: string, onBreak: (at?: { x: number; y: number; r: number }) => void = () => {}, inPlace = false) {
     if (this.hinted?.id === id) this.endHint();
     const bar = this.bars.get(id);
     if (bar) return this.shatterBar(id, bar, onBreak);
@@ -187,13 +187,13 @@ export class BoardView {
     const gap = this.engine.state.gapAngle[id];
     const { x, y } = r.mesh.position;
     const [ux, uy, dist] = exitPath(def, this.engine);
-    if (dist) {
+    if (dist && !inPlace) {
       await this.fx.animate(SLIDE_TIME, (k) => {
         const e = 1 - (1 - k) ** 2; // ease-out: pulled off, then settles
         r.mesh.position.set(x + ux * dist * e, y + uy * dist * e, 0);
       });
     }
-    await this.fx.animate(REST_TIME);
+    if (!inPlace) await this.fx.animate(REST_TIME);
     if (r.mesh.isDisposed()) return; // board was restarted mid-animation
     onBreak({ x: r.mesh.position.x, y: r.mesh.position.y, r: def.r });
     this.fx.shatter(def.color, r.mesh.position.x, r.mesh.position.y, def.r, def.tube, gap, def.gapHalf);

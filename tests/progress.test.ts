@@ -79,3 +79,17 @@ test('progress: no storage, throwing storage, or corrupt data never break the ga
     expect(s.resumeIndex(ids)).toBe(1); // progress still counts for this session
   }
 });
+
+test('bombs: none to start, spending stops at zero, kept across reloads, gone on reset', () => {
+  const store = memory();
+  const s = new SaveManager(store);
+  expect(s.bombs).toBe(0);
+  expect(s.useBomb()).toBe(false);
+  s.addBombs(1); // the level 10 gift
+  expect(new SaveManager(store).bombs).toBe(1);
+  expect(s.useBomb()).toBe(true);
+  expect(s.bombs).toBe(0);
+  s.addBombs(2);
+  s.resetProgress();
+  expect(s.bombs).toBe(0);
+});

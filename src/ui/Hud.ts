@@ -1,5 +1,6 @@
 // Hud: the HTML layer over the canvas. Main menu (title, play, levels, settings), top bar (level
-// select, level name, score, hint, settings, restart), the tutorial coach (speech bubble and pointing hand), the hint ad offer, the chapter title card, the settings panel, the level select (chapters of ten) and the level-complete overlay (chapter steps, Next fills and moves on by itself). Game calls
+// select, level name, score, settings, restart), the tools at the bottom (hint and bomb, with the bomb's drop and blast),
+// the tutorial coach (speech bubble and pointing hand), the hint and bomb ad offer, the chapter title card, the settings panel, the level select (chapters of ten) and the level-complete overlay (chapter steps, Next fills and moves on by itself). Game calls
 // its setters and listens through the on* callbacks. Styles in ui.css, colours from the theme.
 import { CHAPTER, skyAt, themeFor, type Theme } from '../render/palette';
 import { GAME_TITLE } from '../config';
@@ -12,10 +13,27 @@ const CONFIRM_MS = 3000;
 const CHEERS = ['Great job!', 'Awesome!', 'Super!', 'Brilliant!', 'You did it!', 'Fantastic!'];
 const CONFETTI = 60; // pieces per burst
 const TOAST_MS = 2600;
+const DROP_MS = 800;  // the bomb's flight from its button to the ring
+const BOOM_MS = 900;  // the blast's flash, shockwave and sparks
+/** A cartoon bomb: dark body with a shine, a cap, a fuse and its spark. */
+const BOMB = `<svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="14" r="7.5" fill="#30324a" stroke="currentColor" stroke-width="1.5"/>
+  <path d="M14.3 8.4l2.2-2.2 2.2 2.2-2.2 2.2z" fill="#30324a" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M17.6 6.2c.6-1.8 1.9-2.8 3.6-2.6" fill="none" stroke="#c8873a" stroke-width="1.6" stroke-linecap="round"/>
+  <circle class="spark" cx="21.2" cy="3.6" r="1.8" fill="#ffb020"/><path d="M6.6 12.2a4.4 4.4 0 0 1 2.9-3" fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" opacity="0.75"/></svg>`;
 const CARD_MS = 2400; // how long a chapter title card stays before fading out // how long "Reset progress" waits for the second tap
 
 /** One tile in the level select. */
 export interface LevelTile { title: string; done: boolean; unlocked: boolean; }
+
+/** Play a one-shot CSS animation class again from the start. */
+function restart(el: HTMLElement, cls: string) {
+  el.classList.remove(cls);
+  void el.offsetWidth; // reflow, so the animation starts over
+  el.classList.add(cls);
+}
+
+/** The tools at the bottom of the screen. */
+export type Tool = 'hint' | 'bomb';
 
 export class Hud {
   onRestart = () => {};
@@ -28,8 +46,9 @@ export class Hud {
   onReset = () => {};
   onSettings = () => {};
   onHint = () => {};
+  onBomb = () => {};
   onCoachTap = () => {};     // the player tapped the tutorial bubble
-  onWatchAd = () => {};
+  onWatchAd = (_kind: Tool) => {};
   onButton = () => {};       // any button pressed (click sound)
   onGust = (_kind: BreezeKind) => {};
 
@@ -55,6 +74,11 @@ export class Hud {
       `<g class="spin" style="--c: var(${c}); --s: ${s}; --dir: ${dir}"><circle class="ol" cx="${cx}" cy="${cy}" r="34"/><circle cx="${cx}" cy="${cy}" r="34"/></g>`;
     root.innerHTML = `
       <div class="breeze" aria-hidden="true"></div>
+      <!-- first: every overlay (the menu too) covers the tools -->
+      <div class="tools">
+        <button class="tool hint-btn" aria-label="Hint"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a6.5 6.5 0 0 0-3.8 11.8c.6.5 1 1.2 1 2v.7h5.6v-.7c0-.8.4-1.5 1-2A6.5 6.5 0 0 0 12 2.5z" fill="#ffd23f" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9.5 20h5M10.5 22.5h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><b class="count"></b><svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10.5" rx="2.5" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2.6"/></svg></button>
+        <button class="tool bomb-btn" aria-label="Bomb">${BOMB}<b class="count"></b><svg class="lock" viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="10.5" width="14" height="10.5" rx="2.5" fill="currentColor"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5" fill="none" stroke="currentColor" stroke-width="2.6"/></svg></button>
+      </div>
       <div class="overlay menu" hidden>
         <div class="title">
           <svg class="logo" viewBox="0 0 200 160" aria-hidden="true">
@@ -71,7 +95,6 @@ export class Hud {
         <button class="menu" aria-label="Level select"><span class="ico" aria-hidden="true">&#9776;</span></button>
         <span class="level"></span>
         <span class="score">0</span>
-        <button class="hint-btn" aria-label="Hint"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2.5a6.5 6.5 0 0 0-3.8 11.8c.6.5 1 1.2 1 2v.7h5.6v-.7c0-.8.4-1.5 1-2A6.5 6.5 0 0 0 12 2.5z" fill="#ffd23f" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M9.5 20h5M10.5 22.5h3" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg><b class="count"></b></button>
         <button class="settings-btn" aria-label="Settings"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path fill="currentColor" fill-rule="evenodd" d="M10 2h4l.6 2.6 1.9.8 2.3-1.4 2.8 2.8-1.4 2.3.8 1.9L22 10v4l-2.6.6-.8 1.9 1.4 2.3-2.8 2.8-2.3-1.4-1.9.8L14 22h-4l-.6-2.6-1.9-.8-2.3 1.4-2.8-2.8 1.4-2.3-.8-1.9L2 14v-4l2.6-.6.8-1.9-1.4-2.3 2.8-2.8 2.3 1.4 1.9-.8zM12 8.5a3.5 3.5 0 1 0 0 7 3.5 3.5 0 0 0 0-7z"/></svg></button>
         <button class="restart" aria-label="Restart level"><span class="ico" aria-hidden="true">&#8635;</span></button>
       </div>
@@ -113,8 +136,8 @@ export class Hud {
       <p class="toast" role="status" hidden></p>
       <div class="overlay ad-offer" hidden>
         <div class="panel">
-          <h2>Out of hints</h2>
-          <p>Watch a short ad to get a hint?</p>
+          <h2></h2>
+          <p></p>
           <button class="no-ad">No thanks</button>
           <button class="watch-ad">Watch ad</button>
         </div>
@@ -154,11 +177,17 @@ export class Hud {
     $('.to-levels').onclick = () => this.onLevels();
     $('.play').onclick = () => this.onPlay();
     $('.home').onclick = () => { this.levels.hidden = true; this.onHome(); };
-    $('.hint-btn').onclick = () => this.onHint();
+    for (const kind of ['hint', 'bomb'] as const) {
+      $(`.${kind}-btn`).onclick = (e) => {
+        const btn = e.currentTarget as HTMLElement;
+        if (btn.classList.contains('locked')) restart(btn, 'shake'); // Game says when it unlocks
+        if (kind === 'hint') this.onHint(); else this.onBomb();
+      };
+    }
     $('.coach').onclick = () => this.onCoachTap();
     const offer = $('.ad-offer');
     $('.no-ad').onclick = () => (offer.hidden = true);
-    $('.watch-ad').onclick = () => { offer.hidden = true; this.onWatchAd(); };
+    $('.watch-ad').onclick = () => { offer.hidden = true; this.onWatchAd(this.adFor); };
     offer.onkeydown = (e) => { if (e.key === 'Escape') offer.hidden = true; };
     this.card = $('.chapter-card');
     this.card.onclick = () => this.hideChapter();
@@ -193,6 +222,7 @@ export class Hud {
   }
 
   private settingsReset = () => {}; // disarms the reset button (set in the constructor)
+  private adFor: Tool = 'hint';     // what the open ad offer would give
 
   /** Open the settings panel showing the current values. */
   showSettings(now: Settings) {
@@ -323,36 +353,86 @@ export class Hud {
     (c.hasNext ? this.nextBtn : $('.replay')).focus();
   }
 
-  /** Screen space (CSS px) the board must stay clear of: the top bar, and on framed themes the decorated edges. */
+  /**
+   * Screen space (CSS px) the board must stay clear of: the top bar, the tools (a row at the bottom, or a
+   * column at the right on landscape phones), and on framed themes the decorated edges.
+   */
   boardInsets(framed: boolean) {
     const edge = framed ? this.frame.querySelector<HTMLElement>('.left')!.offsetWidth : 12;
     const bar = this.root.querySelector('.hud')!.getBoundingClientRect().bottom;
-    return { top: Math.max(bar, edge), right: edge, bottom: edge, left: edge };
+    const tools = this.root.querySelector('.tools')!.getBoundingClientRect(), column = tools.height > tools.width;
+    return {
+      top: Math.max(bar, edge),
+      right: Math.max(edge, column ? innerWidth - tools.left + 6 : 0),
+      bottom: Math.max(edge, column ? 0 : innerHeight - tools.top + 6),
+      left: edge,
+    };
   }
 
-  /** Hints exist from a certain level on: before that the bulb is hidden. */
-  showHintButton(on: boolean) {
-    this.root.querySelector<HTMLElement>('.hint-btn')!.hidden = !on;
+  /**
+   * Hints and bombs open from a certain level on. Before that the tool shows locked (grey, a padlock
+   * instead of the count) to make players curious; `celebrate` plays the unlock (padlock pops off, it lights up).
+   */
+  lockTool(kind: Tool, locked: boolean, celebrate = false) {
+    const btn = this.root.querySelector<HTMLElement>(`.${kind}-btn`)!;
+    btn.classList.toggle('locked', locked);
+    btn.setAttribute('aria-label', `${kind === 'hint' ? 'Hint' : 'Bomb'}${locked ? ' (locked)' : ''}`);
+    if (celebrate) restart(btn, 'unlocking');
+    else btn.classList.remove('unlocking');
+  }
+
+  /** The bomb flies from its button up and over onto screen point (x, y), spinning; resolves as it lands. */
+  dropBomb(x: number, y: number) {
+    const from = this.root.querySelector('.bomb-btn')!.getBoundingClientRect();
+    const sx = from.left + from.width / 2, sy = from.top + from.height / 2, peak = Math.max(40, Math.min(sy, y) - 140);
+    const bomb = document.createElement('div');
+    bomb.className = 'falling-bomb';
+    bomb.innerHTML = BOMB;
+    this.root.append(bomb);
+    const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+    return bomb.animate([
+      { transform: `translate(${sx}px, ${sy}px) scale(0.8) rotate(0deg)`, easing: 'ease-out' }, // up, slowing
+      { transform: `translate(${(sx + x) / 2}px, ${peak}px) scale(1.35) rotate(220deg)`, offset: 0.45, easing: 'ease-in' }, // then falling faster
+      { transform: `translate(${x}px, ${y}px) scale(1) rotate(420deg)` },
+    ], { duration: reduced ? 1 : DROP_MS, fill: 'forwards' }).finished.then(() => bomb.remove());
+  }
+
+  /** The blast at screen point (x, y) over a ring of screen radius r: flash, shockwave, sparks, and the screen shakes. */
+  explode(x: number, y: number, r: number) {
+    if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    const boom = document.createElement('div');
+    boom.className = 'boom';
+    boom.style.cssText = `left:${x}px; top:${y}px; --r:${Math.max(40, r * 1.2)}px`;
+    boom.innerHTML = '<i class="flash"></i><i class="wave"></i>' + Array.from({ length: 12 }, (_, i) => `<b style="--a:${i * 30 + Math.random() * 15}deg"></b>`).join('');
+    this.root.append(boom);
+    setTimeout(() => boom.remove(), BOOM_MS);
+    document.querySelector('#game')?.animate(
+      [0, -9, 8, -6, 4, -2, 0].map((d, i) => ({ transform: `translate(${d}px, ${i % 2 ? -d : d / 2}px)` })),
+      { duration: 380, easing: 'ease-out' });
   }
 
   /**
    * The tutorial coach: a speech bubble (null hides it). `hand`: a pointing hand at a screen point,
-   * swiping along (dx, dy) pixels, to show a drag. `toHint`: the bubble sits under the hint button,
-   * pointing at it, and the button pulses.
+   * swiping along (dx, dy) pixels, to show a drag. `toTool`: the bubble sits just above that tool,
+   * its arrow pointing down at it, and the tool pulses.
    */
-  coach(text: string | null, opts: { hand?: { x: number; y: number; dx: number; dy: number }; toHint?: boolean } = {}) {
+  coach(text: string | null, opts: { hand?: { x: number; y: number; dx: number; dy: number }; toTool?: Tool } = {}) {
     const bubble = this.root.querySelector<HTMLElement>('.coach')!;
     const hand = this.root.querySelector<HTMLElement>('.coach-hand')!;
-    const bulb = this.root.querySelector<HTMLElement>('.hint-btn')!;
     bubble.hidden = !text;
     bubble.textContent = text ?? '';
-    bubble.classList.toggle('to-hint', !!(text && opts.toHint));
-    bulb.classList.toggle('pulse', !!(text && opts.toHint));
     bubble.style.cssText = '';
-    if (text && opts.toHint) { // just below the bulb, its arrow under the bulb's centre
-      const b = bulb.getBoundingClientRect();
-      const right = Math.max(8, innerWidth - b.right - 12);
-      bubble.style.cssText = `top:${b.bottom + 14}px; right:${right}px; max-width:${Math.min(420, innerWidth - right - 8)}px; --arrow:${b.width / 2 + Math.max(0, b.right + 12 - innerWidth) + 12}px`; // stays on screen on phones
+    for (const kind of ['hint', 'bomb'] as const) this.root.querySelector(`.${kind}-btn`)!.classList.toggle('pulse', !!text && opts.toTool === kind);
+    const tools = this.root.querySelector('.tools')!.getBoundingClientRect(), side = tools.height > tools.width; // a column (landscape phones)
+    bubble.classList.toggle('to-tool', !!(text && opts.toTool));
+    bubble.classList.toggle('side', !!(text && opts.toTool && side));
+    if (text && opts.toTool) { // above the tool (beside it when the tools are a column); the arrow at it, kept inside the bubble
+      const t = this.root.querySelector(`.${opts.toTool}-btn`)!.getBoundingClientRect();
+      if (side) [bubble.style.right, bubble.style.bottom] = [`${innerWidth - t.left + 16}px`, `${Math.max(8, innerHeight - t.bottom - 10)}px`];
+      else bubble.style.bottom = `${innerHeight - t.top + 16}px`;
+      const b = bubble.getBoundingClientRect();
+      const arrow = side ? t.top + t.height / 2 - b.top : t.left + t.width / 2 - b.left, room = side ? b.height : b.width;
+      bubble.style.setProperty('--arrow', `${Math.min(room - 24, Math.max(24, arrow))}px`);
     }
     hand.hidden = !(text && opts.hand);
     if (text && opts.hand) {
@@ -365,8 +445,16 @@ export class Hud {
     this.root.querySelector('.hint-btn .count')!.textContent = String(n);
   }
 
-  showAdOffer() {
+  setBombs(n: number) {
+    this.root.querySelector('.bomb-btn .count')!.textContent = String(n);
+  }
+
+  /** Out of hints or bombs: offer a rewarded ad for one more. */
+  showAdOffer(kind: Tool) {
     const offer = this.root.querySelector<HTMLElement>('.ad-offer')!;
+    this.adFor = kind;
+    offer.querySelector('h2')!.textContent = kind === 'hint' ? 'Out of hints' : 'Out of bombs';
+    offer.querySelector('p')!.textContent = `Watch a short ad to get a ${kind}?`;
     offer.hidden = false;
     offer.querySelector<HTMLButtonElement>('.watch-ad')!.focus();
   }
@@ -376,6 +464,8 @@ export class Hud {
     const t = this.root.querySelector<HTMLElement>('.toast')!;
     t.textContent = text;
     t.hidden = false;
+    const coach = this.root.querySelector<HTMLElement>('.coach')!; // a coach bubble is showing: sit just above it, not over it
+    t.style.bottom = !coach.hidden ? `${innerHeight - coach.getBoundingClientRect().top + 10}px` : '';
     clearTimeout(this.toastTimer);
     this.toastTimer = window.setTimeout(() => (t.hidden = true), TOAST_MS);
   }

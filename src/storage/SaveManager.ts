@@ -1,4 +1,4 @@
-// SaveManager: player progress, hints and settings in localStorage (gameplan 9.4, 9.5). Every access is wrapped in
+// SaveManager: player progress, hints, bombs and settings in localStorage (gameplan 9.4, 9.5). Every access is wrapped in
 // try/catch because storage can be missing or blocked (private mode, portal iframes); the game
 // then still works, it just forgets progress on reload. Game asks it what to play and reports wins.
 
@@ -13,6 +13,7 @@ export interface SaveData {
   settings?: Partial<Settings>;  // optional: saves from before settings existed have none
   hints?: number;                // hints in stock; missing means a new player (START_HINTS)
   seen?: string[];               // one-time tutorials already shown (e.g. 'hints')
+  bombs?: number;                // bombs in stock (from level 10: one as a gift, more from rewarded ads)
 }
 
 const DEFAULT_SETTINGS: Settings = { sound: true, music: true, vibration: true };
@@ -79,6 +80,22 @@ export class SaveManager {
   useHint() {
     if (this.hints < 1) return false;
     this.addHints(-1);
+    return true;
+  }
+
+  get bombs() {
+    return this.data.bombs ?? 0;
+  }
+
+  addBombs(n: number) {
+    this.data.bombs = this.bombs + n;
+    this.write();
+  }
+
+  /** Spend a bomb; false (and nothing spent) when there are none. */
+  useBomb() {
+    if (this.bombs < 1) return false;
+    this.addBombs(-1);
     return true;
   }
 

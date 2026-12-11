@@ -9,7 +9,7 @@ import type { Theme } from '../render/palette';
 import musicUrl from './music.mp3';
 
 type Finish = Theme['finish'];
-export type Sfx = 'tick' | 'grab' | 'locked' | 'click' | 'hint' | 'chapter' | 'complete';
+export type Sfx = 'tick' | 'grab' | 'locked' | 'click' | 'hint' | 'chapter' | 'complete' | 'drop' | 'boom';
 
 const SFX_VOLUME = 0.6;
 const MUSIC_VOLUME = 0.4; // a mastered track: under the effects, not over them
@@ -134,6 +134,14 @@ export class Sound {
       case 'chapter':
         this.duck(1.2);
         return [523, 659, 784, 1047, 1319].forEach((f, i) => this.tone(t + i * 0.09, f, 0.5, 'triangle', 0.1));
+      case 'drop': // a cartoon falling whistle (the bomb's flight, ~0.75 s) over a fizzing fuse
+        this.noise(t, 0.75, 0.04, 'highpass', 4000);
+        return this.tone(t, 1900, 0.75, 'sine', 0.08, 500, 0.05);
+      case 'boom': // the blast: a deep thump, a noisy roar that darkens, and some debris
+        this.duck(1.2, 0.3);
+        this.tone(t, 120, 0.6, 'sine', 0.6, 35);
+        this.noise(t, 0.9, 0.5, 'lowpass', 2200, 150);
+        return [0.08, 0.15, 0.24].forEach((d) => this.noise(t + d, 0.1, 0.12, 'bandpass', 1200 + Math.random() * 1500));
       case 'complete':
         this.duck(1.6, 0.25);
         [523, 659, 784].forEach((f, i) => this.tone(t + i * 0.12, f, 0.25, 'triangle', 0.16));
