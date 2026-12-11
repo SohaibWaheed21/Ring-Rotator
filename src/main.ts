@@ -6,6 +6,7 @@ import { GAME_TITLE } from './config';
 import { SceneManager } from './render/SceneManager';
 import { Hud } from './ui/Hud';
 import { LocalAdapter } from './platform/LocalAdapter';
+import type { PlatformAdapter } from './platform/PlatformAdapter';
 import { Game } from './game/Game';
 import { LEVELS } from './levels/registry';
 import { SaveManager } from './storage/SaveManager';
@@ -29,7 +30,10 @@ document.addEventListener('contextmenu', (e) => e.preventDefault());
 // Chrome on iOS still starts a selection on a long press; drop it the moment it appears.
 document.addEventListener('selectionchange', () => { const s = getSelection(); if (s?.rangeCount) s.removeAllRanges(); });
 
-const platform = new LocalAdapter();
+// The site this build is for: `npm run build:itch` builds with --mode itch. A new site (e.g. CrazyGames) gets its
+// own adapter and a line here, plus a build:<site> script; dev and a plain build use the local one.
+const ADAPTERS: Record<string, () => PlatformAdapter> = { itch: () => new LocalAdapter() };
+const platform = (ADAPTERS[import.meta.env.MODE] ?? (() => new LocalAdapter()))();
 platform.initialize().then(() => {
   const game = new Game(view, new Hud(document.querySelector<HTMLElement>('#ui')!, document.querySelector<HTMLElement>('.frame')!), platform, LEVELS, new SaveManager());
   const asked = Number(new URLSearchParams(location.search).get('level'));

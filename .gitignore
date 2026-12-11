@@ -5,6 +5,8 @@ fixtures/reference/
 # Dependencies and build output
 node_modules/
 dist/
+*.zip
+itch-page/
 .dist/
 *.tsbuildinfo
 .vite/

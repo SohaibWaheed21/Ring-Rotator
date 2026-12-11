@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite",
     "build": "tsc && vite build && npm run check:no-reference",
+    "build:itch": "tsc && vite build --mode itch && npm run check:no-reference && tar -a -cf ring-rotator-itch.zip -C dist index.html assets",
     "preview": "vite preview",
     "test": "vitest run",
     "lint:levels": "node tools/lint-levels.ts",
